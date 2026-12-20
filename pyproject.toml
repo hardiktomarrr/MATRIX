@@ -12,6 +12,8 @@ dependencies = [
     "PyQt6>=6.6,<7",
     "keyring>=24,<26",
     "sounddevice>=0.4,<1",
+    "psutil>=5.9,<8",
+    "python-xlib>=0.33,<1",
 ]
 
 [project.optional-dependencies]

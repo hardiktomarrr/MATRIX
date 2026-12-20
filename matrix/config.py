@@ -32,7 +32,7 @@ def profile_path() -> Path:
     return root / "matrix" / "primary.json"
 
 
-def load_preferences(path: Path) -> Preferences:
+def read_config(path: Path) -> dict:
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         with os.fdopen(fd, encoding="utf-8") as stream:
@@ -43,10 +43,17 @@ def load_preferences(path: Path) -> Preferences:
                 raise InvalidPreferences("Oversized preferences")
             data = json.loads(raw)
     except FileNotFoundError:
-        return Preferences()
+        return {}
     except (ValueError, RecursionError):
         raise InvalidPreferences("Unreadable preferences") from None
-    if not isinstance(data, dict) or data.keys() - {f.name for f in fields(Preferences)}:
+    if not isinstance(data, dict):
+        raise InvalidPreferences("Expected a configuration object")
+    return data
+
+
+def load_preferences(path: Path) -> Preferences:
+    data = read_config(path)
+    if data.keys() - {f.name for f in fields(Preferences)}:
         raise InvalidPreferences("Unexpected preferences")
     return Preferences(**data)
 
@@ -54,11 +61,15 @@ def load_preferences(path: Path) -> Preferences:
 def save_preferences(path: Path, preferences: Preferences) -> None:
     if type(preferences) is not Preferences:
         raise InvalidPreferences("Expected primary profile preferences")
+    write_config(path, asdict(preferences))
+
+
+def write_config(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
         try:
-            json.dump(asdict(preferences), stream, indent=2)
+            json.dump(data, stream, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
         except BaseException:

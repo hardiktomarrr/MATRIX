@@ -9,10 +9,27 @@ class State(StrEnum):
     CHECKING = "Checking"
     IDLE = "Idle"
     TIMED_OUT = "Timed out"
-    ERROR = "Check failed"
+    ERROR = "Error"
+    LISTENING = "Listening"
+    THINKING = "Thinking"
+    SPEAKING = "Speaking"
+    EXECUTING = "Task running"
+    BLOCKED = "Privacy blocked"
+
+
+@dataclass(slots=True)
+class Interaction:
+    """Main-thread presentation state. Health checks never replace an active turn."""
+
+    state: State = State.IDLE
+    transcript: str = ""
+    task: str = ""
+    cloud: bool = False
+    audio_level: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
 class Session:
     capabilities: Capabilities
     id: UUID = field(default_factory=uuid4)
+    interaction: Interaction = field(default_factory=Interaction, compare=False)
