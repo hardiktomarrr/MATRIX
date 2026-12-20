@@ -50,6 +50,12 @@ def diagnostic_logger(correlation_id: UUID, stream: TextIO | None = None) -> log
 
 
 def install_exception_hooks(logger: logging.LoggerAdapter) -> None:
+    # Network libraries can include untrusted response headers in debug logs.
+    for name in ("httpx", "httpcore"):
+        sink = logging.getLogger(name)
+        sink.handlers[:] = [logging.NullHandler()]
+        sink.propagate = False
+
     def report(*_args: object) -> None:
         logger.error(Code.CRASH)
 

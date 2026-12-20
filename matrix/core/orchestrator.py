@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Lock, Thread
 
+from matrix.core.assistant import Assistant
 from matrix.core.events import EventBus, HealthChanged, SessionStateChanged
 from matrix.core.health import check_health
 from matrix.core.session import Session, State
@@ -22,6 +23,7 @@ class Orchestrator:
         *,
         deadline: float = 3.0,
     ):
+        self.assistant = Assistant(bus, path.with_name("primary-ai.json"))
         self.session = session
         self._bus = bus
         self._path = path
@@ -68,6 +70,7 @@ class Orchestrator:
                 return
             self._loop = loop
             self._task = asyncio.current_task()
+        opening = asyncio.create_task(self.assistant.open())
         try:
             while True:
                 await self._requested.wait()
@@ -100,5 +103,7 @@ class Orchestrator:
         except asyncio.CancelledError:
             pass
         finally:
+            await opening
+            await self.assistant.close()
             with self._lock:
                 self._loop = None

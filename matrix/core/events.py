@@ -1,8 +1,10 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Lock
 
 from matrix.core.session import State
+from matrix.providers.base import Provider, Status
+from matrix.providers.profile import Profile
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,7 +17,30 @@ class HealthChanged:
     rows: tuple[tuple[str, str], ...]
 
 
-Event = SessionStateChanged | HealthChanged
+@dataclass(frozen=True, slots=True)
+class AssistantChanged:
+    profile: Profile = Profile()
+    busy: bool = False
+    cloud_active: bool = False
+    operation: str = ""
+    notice: str = ""
+    transcript: str = field(default="", repr=False)
+    answer: str = field(default="", repr=False)
+    mask: str = field(default="", repr=False)
+    masked_provider: Provider | None = None
+    local: bool = False
+
+    @property
+    def status(self):
+        current = self.profile.get()
+        if current.status in (Status.MISSING, Status.REJECTED):
+            return current.status
+        if not current.options.local and not (self.profile.cloud and current.options.text):
+            return Status.BLOCKED
+        return current.status
+
+
+Event = SessionStateChanged | HealthChanged | AssistantChanged
 
 
 class EventBus:
@@ -30,7 +55,7 @@ class EventBus:
         self._pending: dict[type[Event], Event] = {}
 
     def publish(self, event: Event) -> None:
-        if type(event) not in (SessionStateChanged, HealthChanged):
+        if type(event) not in (SessionStateChanged, HealthChanged, AssistantChanged):
             raise TypeError("Unsupported event")
         with self._lock:
             wake = not self._pending
