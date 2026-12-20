@@ -123,7 +123,7 @@ class HealthOverlay(QWidget):
     @pyqtSlot(SessionStateChanged)
     def show_state(self, event: SessionStateChanged) -> None:
         self.status.setText(event.state.value)
-        self.refresh_button.setEnabled(event.state != State.CHECKING)
+        self.refresh_button.setEnabled(event.state in (State.IDLE, State.ERROR))
 
     @pyqtSlot(HealthChanged)
     def show_health(self, event: HealthChanged) -> None:

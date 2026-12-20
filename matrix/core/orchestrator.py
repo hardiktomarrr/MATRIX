@@ -80,19 +80,23 @@ class Orchestrator:
                     rows = await asyncio.wait_for(asyncio.shield(work), self._deadline)
                 except Exception:
                     self._logger.error(Code.FAILED)
-                    self._bus.publish(
-                        HealthChanged((("Diagnostics", "Unavailable · Retry checks"),))
-                    )
-                    self._bus.publish(SessionStateChanged(State.ERROR))
-                    # A timed-out system call may still occupy the worker. Keep admission
-                    # closed until it returns, without using the executor's unbounded queue.
-                    await asyncio.gather(work, return_exceptions=True)
+                    if not work.done():
+                        # Keep admission closed until the system call returns. Discard
+                        # late data and never queue behind a blocked worker.
+                        self._bus.publish(
+                            HealthChanged((("Diagnostics", "Waiting for the local check to stop"),))
+                        )
+                        self._bus.publish(SessionStateChanged(State.TIMED_OUT))
+                        await asyncio.gather(work, return_exceptions=True)
+                    rows = (("Diagnostics", "Unavailable · Retry checks"),)
+                    state = State.ERROR
                 else:
                     self._logger.info(Code.CHECKED)
-                    self._bus.publish(HealthChanged(rows))
-                    self._bus.publish(SessionStateChanged(State.IDLE))
+                    state = State.IDLE
                 with self._lock:
                     self._busy = False
+                self._bus.publish(HealthChanged(rows))
+                self._bus.publish(SessionStateChanged(state))
         except asyncio.CancelledError:
             pass
         finally:

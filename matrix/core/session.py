@@ -8,6 +8,7 @@ from matrix.platform.capabilities import Capabilities
 class State(StrEnum):
     CHECKING = "Checking"
     IDLE = "Idle"
+    TIMED_OUT = "Timed out"
     ERROR = "Check failed"
 
 

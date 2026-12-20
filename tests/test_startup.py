@@ -28,6 +28,10 @@ def test_window_flags_and_controls(qapp, qtbot, desktop):
         assert window.notice.isVisible() and "frameless" in window.notice.text()
     assert not window.refresh_button.isEnabled()
     window.show_health(HealthChanged((("Camera", "Off"),)))
+    window.show_state(SessionStateChanged(State.TIMED_OUT))
+    assert not window.refresh_button.isEnabled()
+    window.show_state(SessionStateChanged(State.ERROR))
+    assert window.refresh_button.isEnabled()
     window.show_state(SessionStateChanged(State.IDLE))
     assert any(item.text() == "Off" for item in window.findChildren(QLabel))
     with qtbot.waitSignal(window.refresh_requested, timeout=500):

@@ -79,11 +79,15 @@ def test_timeout_and_overload(runtime, qtbot, monkeypatch):
     try:
         qtbot.waitUntil(started.is_set)
         assert not any(runner.refresh() for _ in range(1000))
-        qtbot.waitUntil(lambda: State.ERROR in states)
+        qtbot.waitUntil(lambda: State.TIMED_OUT in states)
         assert not runner.refresh()
         assert State.IDLE not in states
     finally:
         release.set()
+    qtbot.waitUntil(lambda: State.ERROR in states)
+    assert State.IDLE not in states
+    assert runner.refresh()
+    qtbot.waitUntil(lambda: State.IDLE in states)
 
 
 def test_cancel_during_startup(runtime):
