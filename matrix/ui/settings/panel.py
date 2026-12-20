@@ -48,6 +48,7 @@ class Settings(QDialog):
         header.addWidget(self.cloud)
         root.addLayout(header)
         self.assistant = assistant
+        self.disabling = False
         self.tabs = QTabWidget()
         root.addWidget(self.tabs)
         interface = self.page("Interface")
@@ -176,8 +177,10 @@ class Settings(QDialog):
         )
 
     def reflect(self, view):
-        self.cloud.setChecked(view.profile.cloud)
-        self.cloud.setEnabled(view.profile.cloud or not view.busy)
+        if not view.busy and not view.profile.cloud:
+            self.disabling = False
+        self.cloud.setChecked(view.profile.cloud and not self.disabling)
+        self.cloud.setEnabled(not self.disabling and (view.profile.cloud or not view.busy))
         self._enable_request()
         self.ai.reflect(view)
 
@@ -187,7 +190,9 @@ class Settings(QDialog):
             if not self.assistant.submit("enable"):
                 self.ai.result.setText("Wait for the current operation to finish.")
         else:
+            self.disabling = True
             self.cloud.setChecked(False)
+            self.cloud.setEnabled(False)
             self.clear_weather()
             self.assistant.interrupt(disable=True)
         self._enable_request()

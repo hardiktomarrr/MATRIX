@@ -263,6 +263,8 @@ class Orb(QWidget):
         p.setFont(font(12))
         p.setPen(QColor(ICE))
         preview = interaction.preview or interaction.notice or "Click to type"
+        if preview.startswith("No AI provider connected"):
+            preview = "Open AI settings"
         p.drawText(207, 98, tail(preview, p.fontMetrics(), 166))
         p.drawText(207, 121, "Mic off · Cam off · Screen off")
         p.drawText(

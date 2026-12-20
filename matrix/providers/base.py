@@ -38,7 +38,7 @@ class Failure(Exception):
 
 DEFAULT_MODELS = {
     Provider.GEMINI: "gemini-3.8-flash",
-    Provider.OPENAI_COMPAT: "gpt-4.1-mini",
+    Provider.OPENAI_COMPAT: "gpt-5.4-mini",
     Provider.OLLAMA: "",
 }
 OPENAI_BASE = "https://api.openai.com/v1"

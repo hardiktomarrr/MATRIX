@@ -125,7 +125,7 @@ class ProviderPanel(QWidget):
 
     def erase(self):
         self._hide()
-        self.key.clear()
+        self.key.setText("")
 
     def hideEvent(self, event):
         self.erase()
@@ -195,6 +195,11 @@ class ProviderPanel(QWidget):
         ):
             widget.setEnabled(not view.busy)
         self.endpoint.setEnabled(not conn.stored and not view.busy)
+        self.endpoint.setToolTip(
+            "Remove the saved key before changing endpoints."
+            if conn.stored
+            else "HTTPS base URL, including the API version"
+        )
         self.remove.setEnabled(conn.stored and not view.busy)
         self.cancel.setVisible(view.busy and view.operation == "test")
         masked = view.mask if view.masked_provider == self.name else ""
@@ -209,7 +214,9 @@ class ProviderPanel(QWidget):
                 self.result.setText("Testing connection…")
             elif view.operation == "chat":
                 self.result.setText("Message in progress. Stop it before editing the connection.")
-        elif view.operation != "chat":
+        elif view.operation == "chat":
+            self.result.setText(view.notice)
+        else:
             self.result.setText(view.notice)
             if view.operation in ("save", "test", "remove") and (
                 view.notice.startswith(("Connection successful", "Saved", "Key removed"))

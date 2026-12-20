@@ -207,3 +207,25 @@ def test_cloud_model_on_local_daemon_not_used():
 
     with pytest.raises(Failure):
         collect(handler, Request(options(Provider.OLLAMA), "test"), None, cloud=False)
+
+
+def test_network_timeout_has_safe_category():
+    marker = secrets.token_urlsafe()
+
+    def handle(r):
+        raise httpx.ReadTimeout(marker)
+
+    with pytest.raises(Failure) as caught:
+        collect(handle, Request(options(), "test"), marker)
+    assert caught.value.status == Status.OFFLINE
+    assert marker not in str(caught.value)
+
+
+def test_complete_request_deadline():
+    async def slow(r):
+        await asyncio.sleep(10)
+        pytest.fail("Exceeded request deadline")
+
+    with pytest.raises(Failure) as caught:
+        collect(slow, Request(replace(options(), timeout=3), "test"), secrets.token_urlsafe())
+    assert caught.value.status == Status.OFFLINE

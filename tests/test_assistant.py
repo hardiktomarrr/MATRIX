@@ -195,3 +195,23 @@ def test_keyring_unavailable_never_saves_plaintext(tmp_path):
     assert not ai.path.exists()
     assert "Keyring unavailable" in ai.view.notice
     assert all(marker not in str(vars_for_scan(r)) for r in records)
+
+
+def test_rejected_first_test_is_visible_but_not_saved(tmp_path):
+    ai, _ = service(tmp_path, lambda r: httpx.Response(401))
+    opt = replace(Options.default(Provider.OPENAI_COMPAT), acknowledged=True)
+    marker = secrets.token_urlsafe()
+
+    async def run():
+        await ai._execute("enable", None, "", "")
+        await ai._execute("test", opt, marker, "")
+        assert ai.view.status == Status.REJECTED
+        assert not ai.vault.values
+        assert not ai.view.profile.get().stored
+        await ai._execute("save", opt, marker, "")
+        assert ai.view.status == Status.REJECTED
+        assert ai.view.profile.get().last == Status.UNVERIFIED
+        assert "Unverified" in ai.view.notice
+        assert marker not in ai.path.read_text()
+
+    asyncio.run(run())

@@ -25,10 +25,14 @@ class Connection:
 
     @property
     def status(self):
-        if not self.stored and not self.options.local:
-            return Status.MISSING
         if self.paused:
             return Status.REJECTED
+        if (
+            not self.stored
+            and not self.options.local
+            and self.last in (Status.CONNECTED, Status.UNVERIFIED)
+        ):
+            return Status.MISSING
         return self.last
 
 
