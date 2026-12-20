@@ -1,37 +1,38 @@
-"""Exercise the actual entry point with an automatic refresh and quit."""
+"""Exercise the real entry point in isolation. No shortcut grabs or profile edits."""
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
 from matrix.app import main
 from matrix.core.session import State
-from matrix.ui.diagnostics import HealthOverlay
-
-
-class Lifecycle:
-    def __init__(self):
-        self.checks = 0
-
-    def on_idle(self, window):
-        self.checks += 1
-        button = window.refresh_button if self.checks == 1 else window.quit_button
-        QTimer.singleShot(100, button.click)
-
+from matrix.ui.modes import ModeManager
 
 if __name__ == "__main__":
-    lifecycle = Lifecycle()
-    original_show = HealthOverlay.show
-    original_state = HealthOverlay.show_state
+    original_start = ModeManager.start
+    original_state = ModeManager.diagnostic_state
+    checks = 0
 
-    def show(window):
-        original_show(window)
+    def start(manager, *args):
+        original_start(manager, *args)
+        assert manager.orb.isVisible()
+        manager.inspect()
         QTimer.singleShot(8000, lambda: QApplication.instance().exit(2))
+        if checks:
+            manager.health.refresh_button.click()
 
-    def update(window, event):
-        original_state(window, event)
-        if event.state == State.IDLE:
-            lifecycle.on_idle(window)
+    def update(manager, event):
+        global checks
+        original_state(manager, event)
+        if event.state != State.IDLE:
+            return
+        checks += 1
+        if manager.full is not None:
+            if checks == 1:
+                QTimer.singleShot(100, manager.health.refresh_button.click)
+            else:
+                manager.health.quit_button.click()
+                manager.actions.quit.emit()
 
-    HealthOverlay.show = show
-    HealthOverlay.show_state = update
+    ModeManager.start = start
+    ModeManager.diagnostic_state = update
     raise SystemExit(main())

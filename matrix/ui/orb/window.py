@@ -241,3 +241,7 @@ class Orb(QWidget):
         p.drawText(
             207, 123, "Cloud " + ("on" if interaction.cloud else "off") + "   ·   Memory off"
         )
+
+    def closeEvent(self, event):
+        self.actions.quit.emit()
+        super().closeEvent(event)

@@ -10,27 +10,31 @@ from matrix.platform.capabilities import Capabilities
 from matrix.platform.session import detect_session
 from matrix.security.redaction import Code, diagnostic_logger, install_exception_hooks
 from matrix.ui.bridge import Bridge
-from matrix.ui.diagnostics import HealthOverlay
+from matrix.ui.desktop import DesktopWorker
+from matrix.ui.modes import ModeManager
 
 
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("MATRIX")
+    app.setQuitOnLastWindowClosed(False)
     session = Session(Capabilities(detect_session(os.environ, app.platformName())))
     logger = diagnostic_logger(session.id)
     install_exception_hooks(logger)
     bridge = Bridge()
     runner = Orchestrator(session, bridge.events, profile_path(), logger)
-    overlay = HealthOverlay(session)
-    bridge.health_changed.connect(overlay.show_health)
-    bridge.state_changed.connect(overlay.show_state)
-    overlay.refresh_requested.connect(runner.refresh)
+    desktop = DesktopWorker(profile_path().with_name("primary-ui.json"))
+    manager = ModeManager(session, desktop, bridge)
+    manager.actions.quit.connect(app.quit)
+    manager.health.refresh_requested.connect(runner.refresh)
     app.aboutToQuit.connect(runner.stop)
-    overlay.show()
+    app.aboutToQuit.connect(manager.shutdown)
     logger.info(Code.STARTED)
+    desktop.thread.start()
     runner.start()
     result = app.exec()
-    if not runner.join():
+    desktop.thread.join(4)
+    if not runner.join() or desktop.thread.is_alive():
         logger.error(Code.FAILED)
         return 1
     logger.info(Code.STOPPED)

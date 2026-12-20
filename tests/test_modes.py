@@ -1,0 +1,131 @@
+from dataclasses import replace
+
+import pytest
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QLabel
+
+from matrix.core.appearance import Appearance, Mode
+from matrix.core.events import SessionStateChanged
+from matrix.core.session import Session, State
+from matrix.platform.capabilities import Capabilities, DesktopSession
+from matrix.platform.metrics import Metrics
+from matrix.ui.bridge import Bridge
+from matrix.ui.desktop import DesktopWorker
+from matrix.ui.modes import ModeManager
+
+
+@pytest.fixture
+def manager(qtbot, tmp_path):
+    session = Session(Capabilities(DesktopSession.UNKNOWN))
+    worker = DesktopWorker(tmp_path / "ui.json")
+    bridge = Bridge()
+    m = ModeManager(session, worker, bridge)
+    m.start(Appearance(), {}, True)
+    for widget in (m.orb, m.full, m.settings, m.health):
+        qtbot.addWidget(widget)
+    yield m
+    m.shutdown()
+    m.deleteLater()
+
+
+@pytest.mark.parametrize("state", [State.LISTENING, State.THINKING, State.EXECUTING])
+def test_switch_mid_turn(manager, state, qtbot):
+    turn = manager.session.interaction
+    turn.task = "Running"
+    turn.transcript = "Session text"
+    turn.state = state
+    manager.orb.menu.actions()[0].trigger()
+    assert manager.full.isVisible() and not manager.orb.isVisible()
+    assert manager.full.canvas.core.state == state
+    assert not manager.orb.core.timer.isActive()
+    manager.diagnostic_state(SessionStateChanged(State.IDLE))
+    qtbot.mouseClick(manager.full.canvas.mode_button, Qt.MouseButton.LeftButton)
+    assert manager.orb.isVisible() and not manager.full.isVisible()
+    assert manager.orb.core.state == state
+    assert not manager.full.canvas.core.timer.isActive()
+    assert manager.full.canvas.session is manager.orb.session
+    assert manager.session.interaction is turn
+    assert (turn.task, turn.transcript) == ("Running", "Session text")
+    assert manager.desktop.pending.mode == Mode.ORB
+
+
+def test_settings_and_shortcut(manager, qtbot):
+    manager.actions.settings.emit("Interface")
+    s = manager.settings
+    s.mode.setCurrentIndex(1)
+    s.reduced.setChecked(True)
+    s.contrast.setChecked(True)
+    s.scale.setCurrentText("115%")
+    qtbot.mouseClick(s.save_button, Qt.MouseButton.LeftButton)
+    assert manager.full.isVisible() and not s.isVisible()
+    assert manager.desktop.pending == replace(
+        Appearance(), mode=Mode.FULL, reduced_motion=True, high_contrast=True, scale=115
+    )
+    assert not manager.full.canvas.core.timer.isActive()
+    assert "Unavailable" in s.shortcut_status.text()
+    manager.hotkey_pressed.emit("wrong")
+    assert manager.full.isVisible()
+    manager.hotkey_pressed.emit(manager.prefs.hotkey)
+    assert manager.orb.isVisible()
+    assert not manager.orb.core.timer.isActive()
+
+
+def test_restore_full_and_missing_data(manager):
+    manager.configure(Appearance(mode=Mode.FULL))
+    canvas = manager.full.canvas
+    titles = {label.text() for label in canvas.findChildren(QLabel)}
+    assert {
+        "SYSTEM STATUS",
+        "QUICK SHORTCUTS",
+        "RECENT ACTIVITY",
+        "WEATHER & LOCATION",
+        "MATRIX ASSISTANT",
+        "TASKS & REMINDERS",
+    } <= titles
+    assert [b.text() for b in canvas.nav] == [
+        "Home",
+        "Apps",
+        "Files",
+        "Media",
+        "Automation",
+        "Settings",
+    ]
+    assert manager.weather.network is None
+    manager.metrics(Metrics(12.3, 45.6, None, False))
+    assert [label.text() for label in canvas.readings] == ["12%", "46%", "Unavailable", "Link down"]
+    assert list(canvas.graph.history) == [12.3]
+    manager.metrics(Metrics())
+    assert not canvas.graph.history
+    assert all(label.text() == "Unavailable" for label in canvas.readings)
+    assert "unavailable" in canvas.weather_label.text()
+    assert not manager.full.grab().isNull()
+
+
+def test_weather_explicit_consent(manager, monkeypatch):
+    calls = []
+    monkeypatch.setattr(manager.weather, "request", lambda *args: calls.append(args))
+    s = manager.settings
+    manager.actions.settings.emit("Privacy")
+    assert not s.send.isEnabled()
+    s.latitude.setValue(12.3)
+    s.longitude.setValue(32.1)
+    assert not s.send.isEnabled()
+    s.consent.setChecked(True)
+    s.send.click()
+    assert calls == [(12.3, 32.1)]
+    assert not s.consent.isChecked()
+    manager.forecast("Requesting forecast…", True)
+    assert manager.session.interaction.cloud
+    s.clear_weather()
+    assert not manager.session.interaction.cloud
+    assert "unavailable" in manager.full.canvas.weather_label.text()
+
+
+def test_header_hit_target_after_resize(manager, qtbot):
+    manager.switch()
+    window = manager.full
+    window.resize(1040, 660)
+    button = window.canvas.mode_button
+    center = window.mapFromScene(button.geometry().center().toPointF())
+    qtbot.mouseClick(window.viewport(), Qt.MouseButton.LeftButton, pos=center)
+    assert manager.orb.isVisible()
