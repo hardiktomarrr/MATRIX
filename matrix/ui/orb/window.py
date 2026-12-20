@@ -1,161 +1,243 @@
-"""Minimal startup diagnostics. Interactive Orb Mode belongs to Phase 1."""
+from hashlib import sha256
 
-from PyQt6.QtCore import QPoint, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QColor, QMouseEvent, QPainter, QPen, QPolygon, QRadialGradient
+from PyQt6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen, QShortcut
 from PyQt6.QtWidgets import (
+    QApplication,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from matrix.core.events import HealthChanged, SessionStateChanged
-from matrix.core.session import Session, State
-from matrix.ui.theme import STYLES
+from matrix.ui.art import ICE, font, frame, glow, icon
+from matrix.ui.core import MOTION, Core
+from matrix.ui.theme import panel_style
 
 
-class Mark(QWidget):
-    def __init__(self):
-        super().__init__()
-        self.setFixedSize(64, 64)
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        halo = QRadialGradient(32, 32, 32)
-        halo.setColorAt(0, QColor("#105582"))
-        halo.setColorAt(1, QColor("#061322"))
-        painter.fillRect(self.rect(), halo)
-        painter.setPen(QPen(QColor("#196a9b"), 1))
-        painter.drawEllipse(8, 8, 48, 48)
-        painter.setPen(QPen(QColor("#48f3ff"), 2))
-        for angle in range(0, 360, 90):
-            painter.drawArc(3, 3, 58, 58, 16 * (angle + 9), 16 * 72)
-        painter.setPen(QPen(QColor("#68fbff"), 4, cap=Qt.PenCapStyle.RoundCap))
-        painter.drawPolyline(
-            QPolygon([QPoint(x, y) for x, y in [(20, 42), (20, 22), (32, 36), (44, 22), (44, 42)]])
-        )
+def monitor_id(screen):
+    # Keep raw display identifiers out of the profile.
+    name = "|".join((screen.name(), screen.manufacturer(), screen.model(), screen.serialNumber()))
+    return sha256(name.encode()).hexdigest()[:16]
 
 
-def label(text: str, name: str) -> QLabel:
-    widget = QLabel(text)
-    widget.setTextFormat(Qt.TextFormat.PlainText)
-    widget.setObjectName(name)
-    return widget
+def constrain(bounds: QRect, size: QSize, point: QPoint, snap=0):
+    x, y = point.x(), point.y()
+    left, top = bounds.left(), bounds.top()
+    right = max(left, bounds.right() + 1 - size.width())
+    bottom = max(top, bounds.bottom() + 1 - size.height())
+    x = left if x <= left + snap else right if x >= right - snap else x
+    y = top if y <= top + snap else bottom if y >= bottom - snap else y
+    return QPoint(x, y)
 
 
-class HealthOverlay(QWidget):
-    refresh_requested = pyqtSignal()
+class Orb(QWidget):
+    positioned = pyqtSignal(str, int, int)
 
-    def __init__(self, session: Session):
-        caps = session.capabilities
+    def __init__(self, session, actions):
+        self.overlay = session.capabilities.request_overlay
         flags = Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
-        if caps.request_overlay:
+        if self.overlay:
             flags |= Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
-        self.setWindowTitle("MATRIX · System health")
-        if caps.request_overlay:
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        else:
-            self.setObjectName("fallback")
-        self.setStyleSheet(STYLES + "QWidget#fallback { background: #061322; }")
-        wrapper = QVBoxLayout(self)
-        wrapper.setContentsMargins(0, 0, 0, 0)
-        panel = QFrame()
-        panel.setObjectName("panel")
-        wrapper.addWidget(panel)
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(20, 16, 20, 20)
-        layout.setSpacing(13)
-
-        header = QHBoxLayout()
-        header.addWidget(Mark())
-        titles = QVBoxLayout()
-        titles.setSpacing(2)
-        titles.addWidget(label("MATRIX", "brand"))
-        titles.addWidget(label("System health", "subtitle"))
-        header.addLayout(titles)
-        header.addStretch()
-        self.status = label(State.CHECKING.value, "state")
-        header.addWidget(self.status, 0, Qt.AlignmentFlag.AlignVCenter)
-        layout.addLayout(header)
-        self.notice = label(caps.notice, "notice")
-        self.notice.setWordWrap(True)
-        layout.addWidget(self.notice)
-
-        area = QScrollArea()
-        area.setFrameShape(QFrame.Shape.NoFrame)
-        area.setWidgetResizable(True)
-        content = QWidget()
-        self.grid = QGridLayout(content)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setColumnStretch(1, 1)
-        self.grid.setHorizontalSpacing(14)
-        self.grid.setVerticalSpacing(10)
-        self.grid.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.grid.addWidget(label("Checking local services…", "key"), 0, 0, 1, 2)
-        area.setWidget(content)
-        layout.addWidget(area, 1)
-
+        self.setWindowTitle("MATRIX · Orb")
+        self.setAccessibleName("MATRIX. Press Space for controls or Menu for options.")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, self.overlay)
+        self.actions, self.session = actions, session
+        self.expanded = False
+        self.press = None
+        self.dragging = False
+        self.scale_factor = 1
+        self.core = Core(self, small=True)
+        self.toolbar = QWidget(self)
+        row = QHBoxLayout(self.toolbar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(5)
+        for name, tip, func in [
+            ("expand", "Switch to Full Interface", actions.switch.emit),
+            ("lock", "Privacy", lambda: actions.settings.emit("Privacy")),
+            ("settings", "Settings", lambda: actions.settings.emit("Interface")),
+            ("stop", "Stop", actions.stop.emit),
+        ]:
+            button = QPushButton(icon(name), "")
+            button.setToolTip(tip)
+            button.setAccessibleName(tip)
+            button.setFixedSize(33, 30)
+            button.clicked.connect(func)
+            row.addWidget(button)
+        self.toolbar.hide()
+        self.card = QFrame(self)
+        self.card.setObjectName("card")
+        layout = QVBoxLayout(self.card)
+        layout.setContentsMargins(15, 12, 15, 12)
+        self.details = QLabel()
+        self.details.setTextFormat(Qt.TextFormat.PlainText)
+        self.details.setWordWrap(True)
+        layout.addWidget(self.details)
         buttons = QHBoxLayout()
-        self.quit_button = QPushButton("&Quit")
-        self.quit_button.clicked.connect(self.close)
-        buttons.addWidget(self.quit_button)
-        buttons.addStretch()
-        self.refresh_button = QPushButton("&Run checks")
-        self.refresh_button.setObjectName("refresh")
-        self.refresh_button.setEnabled(False)
-        self.refresh_button.clicked.connect(self.refresh_requested)
-        buttons.addWidget(self.refresh_button)
+        for title, func in [
+            ("Full Interface", actions.switch.emit),
+            ("Stop", actions.stop.emit),
+            ("Collapse", self.toggle),
+        ]:
+            button = QPushButton(title)
+            button.clicked.connect(func)
+            buttons.addWidget(button)
         layout.addLayout(buttons)
-        bounds = self.screen().availableGeometry()
-        self.resize(
-            min(bounds.width(), max(450, self.fontMetrics().height() * 27)),
-            min(bounds.height(), max(595, self.fontMetrics().height() * 34)),
+        self.card.hide()
+        self.notice = QLabel(session.capabilities.notice, self)
+        self.notice.setWordWrap(True)
+        self.notice.setVisible(not self.overlay)
+        self.notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.menu = QMenu(self)
+        self.menu.addAction("Switch to Full Interface", actions.switch.emit)
+        mute = self.menu.addAction("Mute microphone · Already off")
+        mute.setEnabled(False)
+        self.menu.addAction("Privacy", lambda: actions.settings.emit("Privacy"))
+        self.menu.addAction("Settings", lambda: actions.settings.emit("Interface"))
+        self.menu.addSeparator()
+        self.menu.addAction("Quit", actions.quit.emit)
+        self.hold = QTimer(self)
+        self.hold.setSingleShot(True)
+        self.hold.timeout.connect(self.open_menu)
+        for key, func in [
+            ("Space", self.toggle),
+            ("Menu", self.open_menu),
+            ("Shift+F10", self.open_menu),
+            ("Escape", actions.stop.emit),
+            ("Ctrl+,", lambda: actions.settings.emit("Interface")),
+        ]:
+            QShortcut(key, self, activated=func)
+
+    def apply(self, prefs):
+        self.prefs = prefs
+        self.setStyleSheet(panel_style(prefs.high_contrast))
+        self.scale_factor = prefs.scale / 100
+        self._layout()
+        self.refresh()
+
+    def _layout(self):
+        factor = self.scale_factor
+        width = max(340, round(390 * factor))
+        height = round(205 * factor)
+        notice = 53 if not self.overlay else 0
+        self.setFixedSize(width, height + notice + (158 if self.expanded else 0))
+        self.core.setGeometry(0, 0, height, height)
+        self.toolbar.move(width - 157, round(146 * factor))
+        self.notice.setGeometry(14, height, width - 28, notice)
+        self.card.setGeometry(4, height + notice, width - 8, 154)
+
+    def restore(self):
+        if not self.overlay:
+            return
+        screen = next(
+            (s for s in QGuiApplication.screens() if monitor_id(s) == self.prefs.monitor),
+            QGuiApplication.primaryScreen(),
         )
-        if caps.request_overlay:
-            self.move(bounds.center() - self.rect().center())
+        bounds = screen.availableGeometry()
+        relative = self.prefs.positions.get(monitor_id(screen))
+        point = (
+            bounds.topLeft() + QPoint(*relative)
+            if relative is not None
+            else QPoint(bounds.right() - self.width() - 26, bounds.top() + 42)
+        )
+        self.move(constrain(bounds, self.size(), point))
 
-    @pyqtSlot(SessionStateChanged)
-    def show_state(self, event: SessionStateChanged) -> None:
-        self.status.setText(event.state.value)
-        self.refresh_button.setEnabled(event.state in (State.IDLE, State.ERROR))
+    def refresh(self):
+        state = self.session.interaction
+        self.core.display(state.state, self.prefs.reduced_motion, state.audio_level)
+        self.details.setText(
+            f"Microphone off · Voice unavailable\nTask   {state.task or 'None'}\n"
+            f"Transcript   {state.transcript or 'Unavailable'}\nAI provider not configured"
+        )
+        self.update()
 
-    @pyqtSlot(HealthChanged)
-    def show_health(self, event: HealthChanged) -> None:
-        while self.grid.count():
-            old = self.grid.takeAt(0).widget()
-            old.hide()
-            old.deleteLater()
-        sections = {
-            "Preferences": "LOCAL SERVICES",
-            "Microphone": "DEVICES & PRIVACY",
-            "Screen capture": "DESKTOP ACCESS",
-        }
-        row = 0
-        for name, detail in event.rows:
-            if name in sections:
-                if row:
-                    rule = QFrame()
-                    rule.setObjectName("rule")
-                    rule.setFixedHeight(1)
-                    self.grid.addWidget(rule, row, 0, 1, 2)
-                    row += 1
-                self.grid.addWidget(label(sections[name], "heading"), row, 0, 1, 2)
-                row += 1
-            self.grid.addWidget(label(name, "key"), row, 0)
-            value = label(detail, "value")
-            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            value.setWordWrap(True)
-            self.grid.addWidget(value, row, 1)
-            row += 1
+    def toggle(self):
+        self.expanded = not self.expanded
+        self.card.setVisible(self.expanded)
+        self.toolbar.setVisible(self.expanded or self.underMouse())
+        self._layout()
+        self.restore()
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self.windowHandle():
-            self.windowHandle().startSystemMove()
-        else:
-            super().mousePressEvent(event)
+    def enterEvent(self, event):
+        self.toolbar.show()
+
+    def leaveEvent(self, event):
+        if not self.expanded:
+            self.toolbar.hide()
+
+    def open_menu(self):
+        self.hold.stop()
+        self.press = None
+        self.menu.popup(self.mapToGlobal(self.rect().center()))
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.RightButton:
+            self.open_menu()
+        elif event.button() == Qt.MouseButton.LeftButton:
+            self.press = event.globalPosition().toPoint()
+            self.offset = self.press - self.pos()
+            self.dragging = False
+            self.hold.start(600)
+
+    def mouseMoveEvent(self, event):
+        if self.press is None:
+            return
+        point = event.globalPosition().toPoint()
+        if (point - self.press).manhattanLength() >= QApplication.startDragDistance():
+            self.hold.stop()
+            if not self.dragging and not self.overlay:
+                self.press = None
+                self.windowHandle().startSystemMove()
+                return
+            self.dragging = True
+        if self.dragging:
+            self.move(point - self.offset)
+
+    def mouseReleaseEvent(self, event):
+        if self.press is None or event.button() != Qt.MouseButton.LeftButton:
+            return
+        self.hold.stop()
+        self.press = None
+        if not self.dragging:
+            self.toggle()
+            return
+        screen = QGuiApplication.screenAt(event.globalPosition().toPoint()) or self.screen()
+        bounds = screen.availableGeometry()
+        self.move(constrain(bounds, self.size(), self.pos(), 24))
+        relative = self.pos() - bounds.topLeft()
+        self.positioned.emit(monitor_id(screen), relative.x(), relative.y())
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.overlay:
+            p.fillRect(self.rect(), QColor("#061426"))
+        s = self.scale_factor
+        p.scale(s, s)
+        p.setPen(QPen(QColor("#934aeaff"), 1.4))
+        p.save()
+        p.translate(102, 103)
+        p.rotate(-9)
+        p.drawEllipse(QRectF(-101, -22, 202, 44))
+        p.restore()
+        interaction = self.session.interaction
+        accent = MOTION.get(interaction.state, MOTION[next(iter(MOTION))])[0]
+        glow(p, 202, 95, 36, accent, 120)
+        frame(p, 195, 55, 190, 86, 11, "#fa041626", accent)
+        p.setFont(font(16, True))
+        p.setPen(QColor(accent))
+        p.drawText(236, 80, interaction.state.value)
+        for i, level in enumerate([3, 7, 12, 5, 9, 4, 2]):
+            height = 1.5 + level * interaction.audio_level
+            p.drawLine(208 + 4 * i, round(75 - height), 208 + 4 * i, round(75 + height))
+        p.setFont(font(12))
+        p.setPen(QColor(ICE))
+        p.drawText(207, 102, "Mic off · Cam off · Screen off")
+        p.drawText(
+            207, 123, "Cloud " + ("on" if interaction.cloud else "off") + "   ·   Memory off"
+        )

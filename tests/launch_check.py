@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import QApplication
 
 from matrix.app import main
 from matrix.core.session import State
-from matrix.ui.orb.window import HealthOverlay
+from matrix.ui.diagnostics import HealthOverlay
 
 
 class Lifecycle:

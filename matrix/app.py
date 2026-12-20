@@ -10,7 +10,7 @@ from matrix.platform.capabilities import Capabilities
 from matrix.platform.session import detect_session
 from matrix.security.redaction import Code, diagnostic_logger, install_exception_hooks
 from matrix.ui.bridge import Bridge
-from matrix.ui.orb.window import HealthOverlay
+from matrix.ui.diagnostics import HealthOverlay
 
 
 def main() -> int:

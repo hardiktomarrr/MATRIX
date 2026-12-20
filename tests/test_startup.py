@@ -11,7 +11,7 @@ from matrix.core.events import HealthChanged, SessionStateChanged
 from matrix.core.session import Session, State
 from matrix.platform.capabilities import Capabilities
 from matrix.platform.session import DesktopSession
-from matrix.ui.orb.window import HealthOverlay
+from matrix.ui.diagnostics import HealthOverlay
 
 
 @pytest.mark.parametrize("desktop", list(DesktopSession))
