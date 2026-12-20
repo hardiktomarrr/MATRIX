@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from matrix.core.session import State
 from matrix.ui.art import ICE, font, frame, glow, icon
 from matrix.ui.core import MOTION, Core
 from matrix.ui.theme import panel_style
@@ -89,7 +90,11 @@ class Orb(QWidget):
             buttons.addWidget(button)
         layout.addLayout(buttons)
         self.card.hide()
-        self.notice = QLabel(session.capabilities.notice, self)
+        self.notice = QLabel(
+            session.capabilities.notice
+            + " Screen capture, global input and window control unavailable.",
+            self,
+        )
         self.notice.setWordWrap(True)
         self.notice.setVisible(not self.overlay)
         self.notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -124,7 +129,7 @@ class Orb(QWidget):
         factor = self.scale_factor
         width = max(340, round(390 * factor))
         height = round(205 * factor)
-        notice = 53 if not self.overlay else 0
+        notice = 88 if not self.overlay else 0
         self.setFixedSize(width, height + notice + (158 if self.expanded else 0))
         self.core.setGeometry(0, 0, height, height)
         self.toolbar.move(width - 157, round(146 * factor))
@@ -226,7 +231,7 @@ class Orb(QWidget):
         p.drawEllipse(QRectF(-101, -22, 202, 44))
         p.restore()
         interaction = self.session.interaction
-        accent = MOTION.get(interaction.state, MOTION[next(iter(MOTION))])[0]
+        accent = MOTION.get(interaction.state, MOTION[State.IDLE])[0]
         glow(p, 202, 95, 36, accent, 120)
         frame(p, 195, 55, 190, 86, 11, "#fa041626", accent)
         p.setFont(font(16, True))

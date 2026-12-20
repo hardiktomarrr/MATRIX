@@ -52,6 +52,8 @@ class HealthOverlay(QWidget):
     refresh_requested = pyqtSignal()
 
     def __init__(self, session: Session):
+        self.session = session
+        self.snapshot = None
         caps = session.capabilities
         flags = Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
         if caps.request_overlay:
@@ -127,6 +129,7 @@ class HealthOverlay(QWidget):
 
     @pyqtSlot(HealthChanged)
     def show_health(self, event: HealthChanged) -> None:
+        self.snapshot = event
         while self.grid.count():
             old = self.grid.takeAt(0).widget()
             old.hide()
@@ -148,6 +151,8 @@ class HealthOverlay(QWidget):
                 self.grid.addWidget(label(sections[name], "heading"), row, 0, 1, 2)
                 row += 1
             self.grid.addWidget(label(name, "key"), row, 0)
+            if name == "AI provider" and self.session.interaction.cloud:
+                detail = "Not configured · Weather request active"
             value = label(detail, "value")
             value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             value.setWordWrap(True)

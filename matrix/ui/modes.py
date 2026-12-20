@@ -163,6 +163,8 @@ class ModeManager(QObject):
 
     def forecast(self, text, active):
         self.session.interaction.cloud = active
+        if self.health.snapshot is not None:
+            self.health.show_health(self.health.snapshot)
         self.full.canvas.weather(text)
         self.full.canvas.refresh()
         self.orb.refresh()

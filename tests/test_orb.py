@@ -73,3 +73,16 @@ def test_wayland_notice(qtbot):
     assert "frameless" in orb.notice.text()
     assert not orb.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
     assert not orb.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+
+def test_saved_offset_restores_on_same_screen(orb):
+    from matrix.ui.orb.window import monitor_id
+
+    screen = orb.screen()
+    origin = screen.availableGeometry().topLeft()
+    orb.apply(Appearance().moved(monitor_id(screen), 73, 86))
+    orb.restore()
+    assert orb.pos() == origin + QPoint(73, 86)
+    orb.move(origin)
+    orb.restore()
+    assert orb.pos() == origin + QPoint(73, 86)

@@ -124,7 +124,7 @@ class Core(QWidget):
         if not self.isVisible() or self.reduced:
             self.timer.stop()
         else:
-            self.timer.start(100 if self.state == State.IDLE else 40)
+            self.timer.start(160 if self.state == State.IDLE else 40)
 
     def showEvent(self, event):
         self._schedule()

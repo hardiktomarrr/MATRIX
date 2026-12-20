@@ -4,7 +4,7 @@ from getpass import getuser
 from time import monotonic
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QShortcut
+from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QShortcut
 from PyQt6.QtWidgets import (
     QFrame,
     QGraphicsScene,
@@ -72,6 +72,10 @@ class Dashboard(QWidget):
         self.metrics(Metrics())
         self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self.tick)
+        try:
+            self.display_name = getuser().capitalize()
+        except (KeyError, OSError):
+            self.display_name = ""
         self.tick()
 
     def label(self, x, y, w, h, text="", size=16, color=ICE, bold=False, align=None):
@@ -110,7 +114,6 @@ class Dashboard(QWidget):
             b.setEnabled(False)
             # Qt normally grays disabled icons. Keep their original category colors.
             artwork = icon(name, color)
-            from PyQt6.QtGui import QIcon
 
             fixed = QIcon(artwork)
             fixed.addPixmap(artwork.pixmap(64, 64), QIcon.Mode.Disabled)
@@ -361,7 +364,7 @@ class Dashboard(QWidget):
         self.clock.setText(now.strftime("%H:%M:%S"))
         self.date.setText(now.strftime("%a, %d %b %Y"))
         period = "morning" if now.hour < 12 else "afternoon" if now.hour < 18 else "evening"
-        greeting = f"Good {period}, {getuser().capitalize()}"
+        greeting = f"Good {period}" + (f", {self.display_name}" if self.display_name else "")
         self.greeting.setText(
             self.greeting.fontMetrics().elidedText(greeting, Qt.TextElideMode.ElideRight, 360)
         )

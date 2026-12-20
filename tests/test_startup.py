@@ -55,3 +55,16 @@ def test_application_lifecycle(tmp_path):
     assert result.stderr.count('"event": "stopped"') == 1
     assert "Traceback" not in result.stderr
     assert not (tmp_path / "matrix").exists()
+
+
+def test_mode_survives_process_restart(tmp_path):
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path), "QT_QPA_PLATFORM": "offscreen"}
+    for expected in ("orb", "full", "orb"):
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("restart_check.py")), expected],
+            env=env,
+            timeout=10,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
