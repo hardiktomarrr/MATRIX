@@ -4,6 +4,7 @@ import json
 import os
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import NamedTemporaryFile
 
 
@@ -33,7 +34,10 @@ def profile_path() -> Path:
 
 def load_preferences(path: Path) -> Preferences:
     try:
-        with path.open(encoding="utf-8") as stream:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, encoding="utf-8") as stream:
+            if not S_ISREG(os.fstat(fd).st_mode):
+                raise InvalidPreferences("Expected a regular file")
             raw = stream.read(4097)
             if len(raw) > 4096:
                 raise InvalidPreferences("Oversized preferences")

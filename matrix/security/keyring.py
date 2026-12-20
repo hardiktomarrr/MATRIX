@@ -1,5 +1,6 @@
 """Blocking operations. Call only from a worker, never a Qt slot."""
 
+import subprocess
 from enum import StrEnum
 
 
@@ -15,10 +16,26 @@ class SecretUnavailable(RuntimeError):
 def service_available() -> bool:
     """Check the D-Bus service without opening or unlocking any collection."""
     try:
-        from keyring.backends.SecretService import Keyring
-
-        return Keyring.priority > 0
-    except Exception:
+        result = subprocess.run(
+            [
+                "/usr/bin/gdbus",
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.DBus",
+                "--object-path",
+                "/org/freedesktop/DBus",
+                "--method",
+                "org.freedesktop.DBus.NameHasOwner",
+                "org.freedesktop.secrets",
+            ],
+            timeout=1.5,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        return result.stdout.strip() == b"(true,)"
+    except (OSError, subprocess.SubprocessError):
         return False
 
 
