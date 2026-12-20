@@ -58,3 +58,47 @@ belong with the controlled actions in SRS Phase 2.
 Phase 1 is split into UI and modes (1A), settings and streamed text (1B),
 and voice (1C). AT-012, AT-013 and AT-015 require voice before Phase 1
 can close. Later milestones follow the numbering in SRS section 15.
+
+## Phase 1A implementation and evidence
+
+The mode manager owns the two surfaces and one shared interaction object.
+The health inspector remains separate from assistant state. Changing modes
+shows or hides the surfaces and starts or stops dashboard sampling. It never
+replaces the orchestrator. Main-thread Qt timers animate the visible core.
+The static dial and backdrop are cached. Reduced motion stops the core timer.
+
+The desktop worker loads the UI profile and recognized desktop entry names,
+samples psutil and reads volume through fixed, time-limited pactl calls. It
+coalesces requests to one sample and one pending preferences snapshot. Closing
+flushes the last preferences change. The X11 shortcut listener uses a separate
+connection with a passive grab for the chosen combination and lock-key variants.
+It reports conflicts and releases the grab on disconnect. Wayland and unknown
+sessions skip the grab and show a standard frameless window.
+
+The weather adapter uses Qt's asynchronous network API. It rejects redirects,
+limits the reply buffer, and disposes of cancelled replies. Both views share
+the cloud activity flag. Recent Activity contains at most three local UI events
+and is never written to disk.
+
+| Requirement | Phase 1A evidence |
+| --- | --- |
+| FR-UI-001, 002, 007, 008 | Orb controls, menu, edge snapping, seven animation states, reduced motion and timer lifecycle tests |
+| FR-UI-004, 009 | Keyboard shortcuts, interface settings, alternate modes on three process launches, profile and display offset tests |
+| FR-UI-005, 010 | Same interaction object, task and transcript retained during mode changes, sensor and cloud indicators, stop controls |
+| FR-UI-006, AT-011 | Dashboard region and missing-data tests, resized header input and visual review on Cinnamon |
+| FR-SEC-004 | Weather consent, cancellation, input bounds and response validation without a live network call |
+
+On 2026-12-20, Cinnamon X11 reported the orb above other windows at 1440 × 900
+logical pixels and 2× display scale. Ctrl+Alt+M switched to the dashboard with
+a test task active. The header switched back. CPU, RAM, battery, local link
+and volume readings were observed. A 2.5-second idle sample measured 2.7% of
+one CPU core after reducing idle animation frequency. This is a short local
+measurement. No hardware-independent performance threshold is inferred.
+
+Native Wayland, physical multi-monitor transitions and live forecast responses
+remain unverified. Idle click-through (FR-UI-003, Should) is deferred. Voice
+switching, microphone activation and live waveforms await Phase 1C. Full
+AT-012 and AT-013 acceptance therefore remains open. The current shortcuts
+and dock show recognized applications without running them. Configurable
+launch actions, scheduling and the persistent audit history belong with
+their respective later services.

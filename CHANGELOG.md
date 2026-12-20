@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0 · Phase 1A · 2026-12-20
+
+- Added the interactive orb and dashboard with original artwork, shared turn
+  state, seven animation treatments and accessible appearance controls.
+- Added X11 shortcut registration, edge snapping, per-monitor position storage
+  and restoration of the last selected mode.
+- Added passive system metrics, session activity, desktop entry labels and
+  an optional one-request weather forecast.
+- Moved diagnostics into Settings and the dashboard. Added a standalone
+  developer preview outside the application package.
+
 ## 0.1.0 · Phase 0 · 2026-12-20
 
 - Added a PyQt6 health overlay for Linux Mint with X11 detection and a visible

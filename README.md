@@ -1,8 +1,9 @@
 # MATRIX for Linux Mint
 
-Phase 0 starts a local system health overlay. **Run checks** refreshes diagnostics.
-**Quit** ends the session. Drag the header to move the window where the desktop allows it.
-The interactive orb, dashboard, voice, provider connection and desktop actions are future work.
+MATRIX opens as a floating orb on first launch. The orb and Full Interface
+share one session. Phase 1A includes desktop metrics, interface settings,
+diagnostics and optional weather. AI chat, voice, app launches and desktop
+actions are unavailable in this build.
 
 ## Install and run
 
@@ -21,7 +22,28 @@ python3 -m venv .venv
 ```
 
 For an existing installation, launch with `.venv/bin/matrix-assistant`.
-No API key, optional model or network access is needed at runtime.
+The local interface needs no API key or network access. Only a forecast that
+you explicitly request uses the internet.
+
+## Using the two modes
+
+- Click the orb or press Space to expand or collapse it. Hover for quick controls.
+  Right-click, long-press or press Shift+F10 for the menu. Drag to move on X11.
+  Snap occurs within 24 logical pixels of a usable screen edge.
+- Choose **Switch to Full Interface** in the menu. Return with **Orb Mode**
+  in the header. On X11, **Ctrl+Alt+M** switches either way when registration
+  succeeds. Settings shows the registration result and alternate combinations.
+- Open **Settings** from either mode or press Ctrl+comma. The Interface tab
+  offers mode, scale, contrast and motion controls. Apply saves the choice.
+  The last selected mode returns at startup. Access diagnostics with
+  **System health** or the dashboard's **Health** button.
+- The dashboard shows local CPU and memory usage, available battery and audio
+  data and network link state. A link does not prove internet access.
+  Volume requires `pactl`. Shortcuts identify installed applications where
+  recognized. Launch, power and scheduler controls remain unavailable.
+- **Privacy** offers one forecast for coordinates you provide. Escape or
+  **Stop** cancels a pending forecast. **Disable cloud and clear weather**
+  clears the result. Quit from the orb menu or close the dashboard.
 
 ## Permissions and checks
 
@@ -33,7 +55,7 @@ No API key, optional model or network access is needed at runtime.
   recording remain untested. SQLite runs a query in a temporary in-memory database.
 - On X11, MATRIX requests a translucent topmost window. Wayland and unknown
   sessions get a standard frameless window and a notice. Screen capture, global
-  input and window control remain unavailable in Phase 0.
+  input injection and window control remain unavailable.
 - If preferences fail validation, MATRIX keeps the original file and uses safe
   defaults. See [Settings and API keys](docs/settings-and-api-keys.md) for recovery.
 
@@ -48,8 +70,14 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
 
 The tests require working local Unix sockets for asyncio wake-ups. Offscreen Qt
 tests can run without a display. No test requires a live key. To check your
-desktop, launch MATRIX, verify the session notice and disabled sensors, select
-**Run checks**, wait for **Idle**, then select **Quit**.
+desktop, launch MATRIX, verify the disabled sensors and switch views. Open
+**System health**, select **Run checks** and wait for **Idle**. Quit, then
+relaunch and check the mode.
+
+Developers can run `.venv/bin/python devtools/state_demo.py` from a source
+checkout for a clearly labeled simulation of seven animation states. This
+separate executable has no audio input and is excluded from the installed
+package. The normal application has no simulation switch.
 
 See [Architecture and verification](docs/architecture.md) and the
 [change history](CHANGELOG.md).
