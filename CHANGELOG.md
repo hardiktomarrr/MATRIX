@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 · Phase 1B · 2026-12-20
+
+- Added provider settings, disclosure, cloud control, test, replacement
+  and removal with endpoint-bound Secret Service storage.
+- Added text streaming for Gemini, OpenAI-compatible servers and local
+  Ollama. Both views share one cancellable response and transcript.
+- Added bounded retries, rejection pauses and local fallback, with
+  contract, UI, failure and secret-handling tests.
+
 ## 0.1.0 · Phase 1A · 2026-12-20
 
 - Added the interactive orb and dashboard with original artwork, shared turn

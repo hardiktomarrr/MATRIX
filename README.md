@@ -1,9 +1,9 @@
 # MATRIX for Linux Mint
 
 MATRIX opens as a floating orb on first launch. The orb and Full Interface
-share one session. Phase 1A includes desktop metrics, interface settings,
-diagnostics and optional weather. AI chat, voice, app launches and desktop
-actions are unavailable in this build.
+share one session. Phase 1B supports streamed text chat through Gemini,
+OpenAI-compatible endpoints and local Ollama. Voice, application launching
+and desktop automation are unavailable in this build.
 
 ## Install and run
 
@@ -22,8 +22,25 @@ python3 -m venv .venv
 ```
 
 For an existing installation, launch with `.venv/bin/matrix-assistant`.
-The local interface needs no API key or network access. Only a forecast that
-you explicitly request uses the internet.
+After upgrading from Phase 1A, repeat the editable install to add HTTPX.
+The local interface works without an API key. Cloud access defaults to off.
+
+## Connect and chat
+
+1. Open **Settings → AI Provider** and select a provider. For cloud providers,
+   choose a model and paste the key only in the masked API key field. Check
+   the selected endpoint, enable **Allow cloud access** and acknowledge the
+   disclosure. For local Ollama, select an installed model or leave it blank.
+2. Choose **Test connection**. The short test may consume provider quota.
+   A successful test selects the provider and saves its settings. **Save**
+   also lets you store a connection without verifying it.
+3. Close Settings and click the orb or use the dashboard's Assistant panel.
+   Type a message and press Enter. The session transcript follows mode changes.
+   Each request sends only the new message. **Stop** or Escape interrupts a
+   pending response. Use **Transcript** to reopen a hidden dashboard transcript.
+
+See [connection setup and troubleshooting](docs/settings-and-api-keys.md)
+for data handling, fallback rules and endpoint changes.
 
 ## Using the two modes
 
@@ -47,7 +64,7 @@ you explicitly request uses the internet.
 
 ## Permissions and checks
 
-- The microphone, camera, screen sharing, memory and cloud are off. Startup never
+- Microphone, camera, screen sharing, memory and cloud default to off. Startup never
   captures media, sends a provider request or opens a keyring collection.
 - Secret Service detection checks the D-Bus name owner. If unavailable, check
   that the desktop keyring service is running and that `gdbus` is installed.

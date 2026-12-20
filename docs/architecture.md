@@ -1,9 +1,9 @@
-# Phase 0 architecture
+# MATRIX architecture
 
 MATRIX is a new Python package for one primary profile per Linux account.
 The delivery baseline is MATRIX Linux Mint SRS v1.1, sections 3, 4 and 15.
 
-## Startup and ownership
+## Foundation and startup
 
 1. The entry point creates one QApplication. It checks the desktop environment
    and Qt platform before selecting overlay flags. Wayland evidence takes
@@ -49,11 +49,8 @@ Wayland session. Native Wayland behavior, live keyring operations and Python
 
 ## Delivery boundary
 
-The package namespaces for providers, audio, perception, tools and memory are
-reserved for their implementation phases. No provider, model, sensor stream,
-action or persistent memory service starts here. Provider contracts and mock
-integration tests belong with the first provider in Phase 1. Policy tests
-belong with the controlled actions in SRS Phase 2.
+The audio, perception, tool and memory namespaces remain reserved for later
+phases. Policy and action tests belong with controlled actions in SRS Phase 2.
 
 Phase 1 is split into UI and modes (1A), settings and streamed text (1B),
 and voice (1C). AT-012, AT-013 and AT-015 require voice before Phase 1
@@ -102,3 +99,36 @@ AT-012 and AT-013 acceptance therefore remains open. The current shortcuts
 and dock show recognized applications without running them. Configurable
 launch actions, scheduling and the persistent audit history belong with
 their respective later services.
+
+## Phase 1B implementation and evidence
+
+The orchestrator owns one assistant on its asyncio loop. Admission allows one
+operation at a time. Stop and cloud revocation use a separate control path.
+A typed AssistantChanged snapshot includes the cumulative transcript and
+current status. The event bus can coalesce an intermediate update without
+losing tokens. The bridge updates both views on the Qt main thread. Transcript
+rendering uses plain text and never interprets provider output as instructions.
+
+Each adapter implements the text streaming contract. Gemini and OpenAI-compatible
+servers use server-sent events. Ollama uses newline-delimited JSON. HTTPX uses a
+per-call deadline, disabled redirects and no environment proxies. HTTP 429
+permits at most two retries before output. The decoder rejects malformed,
+oversized or incomplete streams. Only confirmed local Ollama models are
+eligible for fallback. API keys are isolated by provider and endpoint. Requests
+for Secret Service run in a time-bounded helper, with no plaintext file fallback.
+
+| SRS | Phase 1B evidence |
+| --- | --- |
+| FR-SET-001–003, AT-017 | Mask and reveal controls, keyring lifecycle, endpoint binding and generated-marker scans of profile files, logs, exception output and UI snapshots |
+| FR-SET-004–006, AT-014 | Three adapter contracts, consent and payload checks, local fallback and no-provider behavior |
+| FR-SET-007–008, FR-OFF-004, AT-016 | Rejection pause across restart, 429 backoff, deadline expiry, cancellation, disabled cloud and malformed streams |
+| FR-UI-005, AT-012, AT-015 | Text stream continues across both modes with a shared transcript. Voice and live-provider acceptance remain pending. |
+
+On 2026-12-20 an isolated D-Bus session and temporary GNOME Keyring verified
+save, read, replacement, removal and a plaintext marker scan. A separate
+offscreen run exercised the application against a loopback HTTP server with
+that isolation. The first chunk appeared in the orb, the dashboard received
+the second, and a 401 prevented a subsequent cloud request. No personal
+keyring or external provider was used. Live-provider verification was
+explicitly left pending. The test server and generated markers are absent
+from the installed app.
