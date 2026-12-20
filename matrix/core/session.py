@@ -25,6 +25,10 @@ class Interaction:
     transcript: str = ""
     task: str = ""
     cloud: bool = False
+    provider_status: str = "Not configured"
+    preview: str = ""
+    notice: str = ""
+    busy: bool = False
     audio_level: float = 0.0
 
 

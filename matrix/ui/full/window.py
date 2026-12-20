@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from matrix.platform.metrics import ROLES, Metrics
 from matrix.ui.art import BLUE, CYAN, GOLD, GREEN, ICE, MUTED, font, icon
+from matrix.ui.chat import Composer, Transcript, tail
 from matrix.ui.core import Core, arc
 from matrix.ui.full.background import HEIGHT, PANELS, WIDTH, backdrop
 
@@ -227,23 +228,23 @@ class Dashboard(QWidget):
             lambda: self.actions.settings.emit("Privacy"),
         )
         self.weather(None)
-        self.provider = self.label(1332, 422, 125, 29, "Inactive", 15, MUTED, False, RIGHT)
-        self.symbol(1118, 478, 52, "mic")
-        self.assistant_status = self.label(1192, 472, 264, 32, size=21, bold=True)
-        self.label(1192, 505, 270, 23, "No AI provider connected", 15, MUTED)
+        self.provider = self.label(1300, 422, 157, 29, "Not configured", 14, CYAN, True, RIGHT)
+        self.assistant_status = self.label(1106, 464, 350, 32, size=15)
+        self.composer = Composer(self)
+        self.composer.setGeometry(1106, 500, 350, 43)
+        self.console_button = self.button(
+            1106, 553, 113, 40, "history", "Transcript", self.toggle_console
+        )
         self.button(
-            1106,
-            550,
-            152,
-            42,
+            1227,
+            553,
+            126,
+            40,
             "settings",
             "AI settings",
             lambda: self.actions.settings.emit("AI Provider"),
         )
-        self.button(
-            1269, 550, 103, 42, "lock", "Privacy", lambda: self.actions.settings.emit("Privacy")
-        )
-        self.button(1383, 550, 74, 42, "stop", "Stop", self.actions.stop.emit)
+        self.button(1361, 553, 96, 40, "stop", "Stop", self.actions.stop.emit)
         self.symbol(1114, 704, 37, "task", MUTED)
         self.label(1170, 691, 279, 30, "Reminders unavailable", 18, ICE, True)
         self.label(1170, 721, 275, 26, "Scheduler is off", 15, MUTED)
@@ -251,11 +252,25 @@ class Dashboard(QWidget):
     def _center(self):
         self.core = Core(self)
         self.core.setGeometry(496, 79, 508, 508)
+        self.console = Transcript(self)
+        self.console.setGeometry(442, 340, 616, 221)
+        self.console.hide()
         self.symbol(539, 598, 48, "pulse")
         self.greeting = self.label(606, 587, 368, 37, size=23, color=CYAN, bold=True)
         self.message = self.label(606, 625, 365, 29, "Select a control to get started.", 17)
         self.indicators = self.label(427, 692, 646, 36, size=16, color=ICE, align=CENTER)
         self.hint = self.label(426, 732, 648, 33, size=14, color=MUTED, align=CENTER)
+
+    def toggle_console(self):
+        self.show_console(self.console.isHidden())
+
+    def show_console(self, show=True):
+        self.console.setVisible(show)
+        self.console_button.setText("Hide" if show else "Transcript")
+        if show:
+            self.core.setGeometry(619, 79, 262, 262)
+        else:
+            self.core.setGeometry(496, 79, 508, 508)
 
     def _dock(self, apps):
         self.label(32, 811, 360, 39, "MATRIX   /   v0.1.0", 15, CYAN, True)
@@ -311,16 +326,26 @@ class Dashboard(QWidget):
         self.core.display(turn.state, self.prefs.reduced_motion, turn.audio_level)
         if not self.clock_timer.isActive():
             self.core.timer.stop()
-        self.assistant_status.setText(turn.state.value + "  ·  Mic off")
+        self.provider.setText(turn.provider_status)
+        self.console.display(turn.transcript)
+        self.composer.send.setEnabled(not turn.busy)
+        summary = turn.preview or turn.notice or "No AI provider connected · Open AI settings"
+        self.assistant_status.setText(tail(summary, self.assistant_status.fontMetrics(), 346))
+        self.assistant_status.setToolTip("")
+        self.message.setText(
+            turn.state.value + "  ·  Mic off"
+            if turn.busy
+            else "Enter a message in MATRIX Assistant."
+        )
         cloud = "on" if turn.cloud else "off"
         self.indicators.setText(
             f"Mic off    ·    Camera off    ·    Screen off    ·    Cloud {cloud}"
             "    ·    Memory off"
         )
-        if turn.task or turn.transcript:
+        if turn.task or turn.notice:
             self.message.setText(
                 self.message.fontMetrics().elidedText(
-                    turn.task or turn.transcript, Qt.TextElideMode.ElideRight, 354
+                    turn.task or turn.notice, Qt.TextElideMode.ElideRight, 354
                 )
             )
 

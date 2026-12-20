@@ -25,6 +25,11 @@ PANEL_STYLE = """
 QWidget {color:#dcf6ff; font-family:Ubuntu; font-size:14px;}
 QDialog, QMenu {background:#061426; border:1px solid #1d889e;}
 QLabel {background:transparent;}
+QLineEdit, QSpinBox {background:#031120; color:#e8faff; border:1px solid #235775;
+                    border-radius:6px; padding:7px 9px; selection-background-color:#17546b;}
+QLineEdit:focus, QSpinBox:focus {border-color:#4beaff;}
+QLabel#summary {background:#0b2940; color:#82f5f8; padding:8px; border-radius:6px;}
+QPushButton#primary {background:#58e7f5; color:#021627; font-weight:bold;}
 QPushButton, QComboBox, QDoubleSpinBox {
  background:#0a2238; border:1px solid #197289; border-radius:7px; padding:6px 10px;
 }

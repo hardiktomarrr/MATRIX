@@ -6,8 +6,10 @@ from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from matrix.core.appearance import Mode
+from matrix.core.events import AssistantChanged
 from matrix.core.session import State
 from matrix.platform.hotkey import GlobalShortcut
+from matrix.providers.base import Status
 from matrix.ui.actions import Actions
 from matrix.ui.diagnostics import HealthOverlay
 from matrix.ui.full.window import FullWindow
@@ -20,12 +22,16 @@ class ModeManager(QObject):
     hotkey_result = pyqtSignal(str, str)
     hotkey_pressed = pyqtSignal(str)
 
-    def __init__(self, session, desktop, bridge):
+    def __init__(self, session, desktop, bridge, assistant):
         super().__init__()
         self.session, self.desktop = session, desktop
         self.actions = Actions()
         self.weather = Weather()
-        self.settings = Settings(self.actions, self.weather)
+        self.assistant = assistant
+        self.ai = AssistantChanged()
+        self.weather_active = False
+        self.settings = Settings(self.actions, self.weather, assistant)
+        bridge.assistant_changed.connect(self.assistant_update)
         self.health = HealthOverlay(session)
         self.orb = Orb(session, self.actions)
         self.full = None
@@ -57,14 +63,69 @@ class ModeManager(QObject):
     def start(self, prefs, apps, writable):
         self.prefs = prefs
         self.full = FullWindow(self.session, self.actions, apps)
+        for composer in (self.orb.composer, self.full.canvas.composer):
+            composer.requested.connect(lambda c=composer: self.ask(c))
         self.orb.apply(prefs)
         self.full.apply(prefs)
         self.show_mode()
         self.register()
+        if self.ai.operation:
+            self.render_ai()
         if not writable:
             self.unsaved()
 
+    def ask(self, composer):
+        text = composer.input.text().strip()
+        if not text or self.ai.busy:
+            return
+        if self.assistant.submit("chat", prompt=text):
+            composer.input.clear()
+            self.full.canvas.show_console()
+        else:
+            self.full.canvas.message.setText("AI busy or unavailable. Check Settings.")
+            self.orb.details.setText("AI busy or unavailable. Check Settings.")
+
+    def assistant_update(self, view):
+        self.ai = view
+        self.settings.reflect(view)
+        if self.full:
+            self.render_ai()
+
+    def render_ai(self):
+        view = self.ai
+        interaction = self.session.interaction
+        interaction.provider_status = view.status.value
+        interaction.transcript = view.transcript
+        interaction.busy = view.busy
+        interaction.cloud = view.cloud_active or self.weather_active
+        interaction.notice = view.notice
+        interaction.preview = view.answer
+        if view.operation == "chat" and view.busy:
+            interaction.state = State.THINKING
+            interaction.task = "Local Ollama" if view.local else "Processing message"
+        else:
+            interaction.state = State.IDLE
+            interaction.task = ""
+        if not view.busy and view.status == Status.REJECTED and not view.local:
+            interaction.state = State.ERROR
+        if view.operation != "chat" or not interaction.preview:
+            interaction.preview = view.notice or ("Working…" if view.busy else "")
+        if view.operation == "chat" and view.local and view.answer:
+            interaction.preview = "Ollama · " + view.answer
+        if not interaction.preview:
+            interaction.preview = (
+                "No AI provider connected · Open AI settings"
+                if view.status == Status.MISSING
+                else view.profile.active.value + " · " + view.status.value
+            )
+        if self.health.snapshot is not None and self.health.isVisible():
+            self.health.show_health(self.health.snapshot)
+        self.full.canvas.refresh()
+        self.orb.refresh()
+
     def inspect(self):
+        if self.health.snapshot is not None:
+            self.health.show_health(self.health.snapshot)
         self.health.show()
         self.health.raise_()
         self.health.activateWindow()
@@ -162,7 +223,8 @@ class ModeManager(QObject):
         self.orb.setToolTip(text)
 
     def forecast(self, text, active):
-        self.session.interaction.cloud = active
+        self.weather_active = active
+        self.session.interaction.cloud = active or self.ai.cloud_active
         if self.health.snapshot is not None:
             self.health.show_health(self.health.snapshot)
         self.full.canvas.weather(text)
@@ -172,7 +234,9 @@ class ModeManager(QObject):
     def stop(self):
         if self.weather.reply is not None:
             self.settings.clear_weather()
-        if self.orb.expanded:
+        if self.ai.busy:
+            self.assistant.interrupt()
+        elif self.orb.expanded:
             self.orb.toggle()
 
     def shutdown(self):

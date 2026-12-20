@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
 
 from matrix.core.session import State
 from matrix.ui.art import ICE, font, frame, glow, icon
+from matrix.ui.chat import Composer, Transcript, tail
 from matrix.ui.core import MOTION, Core
 from matrix.ui.theme import panel_style
 
@@ -79,7 +80,15 @@ class Orb(QWidget):
         self.details.setTextFormat(Qt.TextFormat.PlainText)
         self.details.setWordWrap(True)
         layout.addWidget(self.details)
+        self.console = Transcript()
+        layout.addWidget(self.console, 1)
+        self.composer = Composer()
+        layout.addWidget(self.composer)
+        self.connection = QPushButton("AI settings")
+        self.connection.clicked.connect(lambda: actions.settings.emit("AI Provider"))
         buttons = QHBoxLayout()
+        buttons.setSpacing(4)
+        self.card.setStyleSheet("QPushButton {padding:5px 6px;font-size:13px;}")
         for title, func in [
             ("Full Interface", actions.switch.emit),
             ("Stop", actions.stop.emit),
@@ -88,6 +97,7 @@ class Orb(QWidget):
             button = QPushButton(title)
             button.clicked.connect(func)
             buttons.addWidget(button)
+        buttons.addWidget(self.connection)
         layout.addLayout(buttons)
         self.card.hide()
         self.notice = QLabel(
@@ -109,8 +119,8 @@ class Orb(QWidget):
         self.hold = QTimer(self)
         self.hold.setSingleShot(True)
         self.hold.timeout.connect(self.open_menu)
+        QShortcut("Space", self, activated=self.toggle, context=Qt.ShortcutContext.WidgetShortcut)
         for key, func in [
-            ("Space", self.toggle),
             ("Menu", self.open_menu),
             ("Shift+F10", self.open_menu),
             ("Escape", actions.stop.emit),
@@ -127,14 +137,17 @@ class Orb(QWidget):
 
     def _layout(self):
         factor = self.scale_factor
-        width = max(340, round(390 * factor))
+        width = max(365, round(390 * factor))
         height = round(205 * factor)
         notice = 88 if not self.overlay else 0
-        self.setFixedSize(width, height + notice + (158 if self.expanded else 0))
+        self.card_height = max(
+            235, min(320, self.screen().availableGeometry().height() - height - notice)
+        )
+        self.setFixedSize(width, height + notice + (self.card_height if self.expanded else 0))
         self.core.setGeometry(0, 0, height, height)
-        self.toolbar.move(width - 157, round(146 * factor))
+        self.toolbar.move(width - 157, round(158 * factor))
         self.notice.setGeometry(14, height, width - 28, notice)
-        self.card.setGeometry(4, height + notice, width - 8, 154)
+        self.card.setGeometry(4, height + notice, width - 8, self.card_height - 4)
 
     def restore(self):
         if not self.overlay:
@@ -156,9 +169,10 @@ class Orb(QWidget):
         state = self.session.interaction
         self.core.display(state.state, self.prefs.reduced_motion, state.audio_level)
         self.details.setText(
-            f"Microphone off · Voice unavailable\nTask   {state.task or 'None'}\n"
-            f"Transcript   {state.transcript or 'Unavailable'}\nAI provider not configured"
+            "Microphone off · Voice unavailable" + (" · " + state.task if state.task else "")
         )
+        self.console.display(state.transcript)
+        self.composer.send.setEnabled(not state.busy)
         self.update()
 
     def toggle(self):
@@ -167,6 +181,10 @@ class Orb(QWidget):
         self.toolbar.setVisible(self.expanded or self.underMouse())
         self._layout()
         self.restore()
+        if self.expanded:
+            self.composer.input.setFocus()
+        else:
+            self.setFocus()
 
     def enterEvent(self, event):
         self.toolbar.show()
@@ -233,18 +251,22 @@ class Orb(QWidget):
         interaction = self.session.interaction
         accent = MOTION.get(interaction.state, MOTION[State.IDLE])[0]
         glow(p, 202, 95, 36, accent, 120)
-        frame(p, 195, 55, 190, 86, 11, "#fa041626", accent)
+        frame(p, 195, 33, 190, 119, 11, "#fa041626", accent)
         p.setFont(font(16, True))
         p.setPen(QColor(accent))
-        p.drawText(236, 80, interaction.state.value)
+        p.drawText(236, 56, interaction.state.value)
         for i, level in enumerate([3, 7, 12, 5, 9, 4, 2]):
             height = 1.5 + level * interaction.audio_level
-            p.drawLine(208 + 4 * i, round(75 - height), 208 + 4 * i, round(75 + height))
+            p.drawLine(208 + 4 * i, round(51 - height), 208 + 4 * i, round(51 + height))
+        p.setFont(font(13, True))
+        p.drawText(207, 77, interaction.provider_status)
         p.setFont(font(12))
         p.setPen(QColor(ICE))
-        p.drawText(207, 102, "Mic off · Cam off · Screen off")
+        preview = interaction.preview or interaction.notice or "Click to type"
+        p.drawText(207, 98, tail(preview, p.fontMetrics(), 166))
+        p.drawText(207, 121, "Mic off · Cam off · Screen off")
         p.drawText(
-            207, 123, "Cloud " + ("on" if interaction.cloud else "off") + "   ·   Memory off"
+            207, 139, "Cloud " + ("on" if interaction.cloud else "off") + "   ·   Memory off"
         )
 
     def closeEvent(self, event):

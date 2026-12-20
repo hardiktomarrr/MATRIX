@@ -16,6 +16,8 @@ from PyQt6.QtWidgets import (
 )
 
 from matrix.core.appearance import SHORTCUTS, Mode
+from matrix.providers.base import Provider
+from matrix.ui.settings.provider import ProviderPanel
 from matrix.ui.theme import panel_style
 
 
@@ -29,15 +31,23 @@ def paragraph(text):
 class Settings(QDialog):
     applied = pyqtSignal(object)
 
-    def __init__(self, actions, weather):
+    def __init__(self, actions, weather, assistant):
         super().__init__()
         self.setWindowTitle("MATRIX · Settings")
-        self.resize(575, 450)
+        self.resize(625, 635)
         self.weather = weather
         root = QVBoxLayout(self)
         title = QLabel("MATRIX   /   Settings")
         title.setObjectName("title")
-        root.addWidget(title)
+        header = QHBoxLayout()
+        header.addWidget(title)
+        header.addStretch()
+        self.cloud = QCheckBox("Allow cloud access")
+        self.cloud.setToolTip("Applies to AI and weather. Turn off to stop both immediately.")
+        self.cloud.clicked.connect(self.change_cloud)
+        header.addWidget(self.cloud)
+        root.addLayout(header)
+        self.assistant = assistant
         self.tabs = QTabWidget()
         root.addWidget(self.tabs)
         interface = self.page("Interface")
@@ -64,7 +74,7 @@ class Settings(QDialog):
         privacy.addWidget(
             paragraph(
                 "Microphone, camera, screen sharing and memory are off. "
-                "No AI provider is connected."
+                "Cloud access covers AI and weather. Disable it above to stop both."
             )
         )
         privacy.addWidget(
@@ -96,11 +106,12 @@ class Settings(QDialog):
         self.send.clicked.connect(self._weather)
         privacy.addWidget(self.send)
         self.disable = QPushButton("Disable cloud and clear weather")
-        self.disable.clicked.connect(self.clear_weather)
+        self.disable.clicked.connect(lambda: self.change_cloud(False))
         privacy.addWidget(self.disable)
         privacy.addStretch()
+        self.ai = ProviderPanel(assistant)
+        self.tabs.addTab(self.ai, "AI Provider")
         for name, message in [
-            ("AI Provider", "No AI provider connected. Key entry and streaming are unavailable."),
             ("Voice", "Microphone off. Voice activation and speech are unavailable."),
             ("Memory", "Memory is off. No transcript or activity history is saved."),
             ("Routines", "Routine authoring and execution are unavailable."),
@@ -130,6 +141,7 @@ class Settings(QDialog):
 
     def present(self, name, prefs):
         self.prefs = prefs
+        self.ai.provider.setCurrentIndex(list(Provider).index(self.ai.view.profile.active))
         self.setStyleSheet(panel_style(prefs.high_contrast))
         self.mode.setCurrentIndex(int(prefs.mode == Mode.FULL))
         self.keys.setCurrentText(prefs.hotkey)
@@ -158,9 +170,27 @@ class Settings(QDialog):
 
     def _enable_request(self):
         self.send.setEnabled(
-            self.consent.isChecked()
+            self.cloud.isChecked()
+            and self.consent.isChecked()
             and all(field.value() > field.minimum() for field in (self.latitude, self.longitude))
         )
+
+    def reflect(self, view):
+        self.cloud.setChecked(view.profile.cloud)
+        self.cloud.setEnabled(view.profile.cloud or not view.busy)
+        self._enable_request()
+        self.ai.reflect(view)
+
+    def change_cloud(self, enabled):
+        if enabled:
+            self.cloud.setChecked(False)
+            if not self.assistant.submit("enable"):
+                self.ai.result.setText("Wait for the current operation to finish.")
+        else:
+            self.cloud.setChecked(False)
+            self.clear_weather()
+            self.assistant.interrupt(disable=True)
+        self._enable_request()
 
     def _weather(self):
         if self.send.isEnabled():

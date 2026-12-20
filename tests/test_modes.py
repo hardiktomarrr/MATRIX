@@ -5,10 +5,12 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel
 
 from matrix.core.appearance import Appearance, Mode
-from matrix.core.events import SessionStateChanged
+from matrix.core.assistant import Assistant
+from matrix.core.events import AssistantChanged, SessionStateChanged
 from matrix.core.session import Session, State
 from matrix.platform.capabilities import Capabilities, DesktopSession
 from matrix.platform.metrics import Metrics
+from matrix.providers.profile import Profile
 from matrix.ui.bridge import Bridge
 from matrix.ui.desktop import DesktopWorker
 from matrix.ui.modes import ModeManager
@@ -19,7 +21,7 @@ def manager(qtbot, tmp_path):
     session = Session(Capabilities(DesktopSession.UNKNOWN))
     worker = DesktopWorker(tmp_path / "ui.json")
     bridge = Bridge()
-    m = ModeManager(session, worker, bridge)
+    m = ModeManager(session, worker, bridge, Assistant(bridge.events, tmp_path / "ai.json"))
     m.start(Appearance(), {}, True)
     for widget in (m.orb, m.full, m.settings, m.health):
         qtbot.addWidget(widget)
@@ -111,6 +113,9 @@ def test_weather_explicit_consent(manager, monkeypatch):
     s.longitude.setValue(32.1)
     assert not s.send.isEnabled()
     s.consent.setChecked(True)
+    assert not s.send.isEnabled()
+    s.reflect(AssistantChanged(profile=Profile(cloud=True)))
+    assert s.send.isEnabled()
     s.send.click()
     assert calls == [(12.3, 32.1)]
     assert not s.consent.isChecked()

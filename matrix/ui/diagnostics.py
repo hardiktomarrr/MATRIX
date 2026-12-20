@@ -151,8 +151,11 @@ class HealthOverlay(QWidget):
                 self.grid.addWidget(label(sections[name], "heading"), row, 0, 1, 2)
                 row += 1
             self.grid.addWidget(label(name, "key"), row, 0)
-            if name == "AI provider" and self.session.interaction.cloud:
-                detail = "Not configured · Weather request active"
+            if name == "AI provider":
+                state = self.session.interaction
+                detail = state.provider_status + (
+                    " · Cloud active" if state.cloud else " · Cloud idle"
+                )
             value = label(detail, "value")
             value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             value.setWordWrap(True)

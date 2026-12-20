@@ -24,7 +24,7 @@ def main() -> int:
     bridge = Bridge()
     runner = Orchestrator(session, bridge.events, profile_path(), logger)
     desktop = DesktopWorker(profile_path().with_name("primary-ui.json"))
-    manager = ModeManager(session, desktop, bridge)
+    manager = ModeManager(session, desktop, bridge, runner.assistant)
     manager.actions.quit.connect(app.quit)
     manager.health.refresh_requested.connect(runner.refresh)
     app.aboutToQuit.connect(runner.stop)
