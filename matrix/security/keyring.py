@@ -1,12 +1,9 @@
 """Blocking operations. Call only from a worker, never a Qt slot."""
 
 import subprocess
-from enum import StrEnum
+from hashlib import sha256
 
-
-class Provider(StrEnum):
-    GEMINI = "gemini"
-    OPENAI_COMPAT = "openai_compat"
+from matrix.providers.base import Provider
 
 
 class SecretUnavailable(RuntimeError):
@@ -49,8 +46,12 @@ def _backend():
 class SecretStore:
     _service = "matrix-mint-assistant.primary"
 
-    def __init__(self, provider: Provider):
+    def __init__(self, provider: Provider, endpoint: str = ""):
+        if provider == Provider.OLLAMA:
+            raise ValueError("Local models do not use credentials")
         self._account = Provider(provider).value
+        if endpoint:
+            self._account += "." + sha256(endpoint.encode()).hexdigest()
 
     def read(self) -> str | None:
         try:
@@ -59,7 +60,12 @@ class SecretStore:
             raise SecretUnavailable("Cannot read the desktop keyring") from None
 
     def save(self, value: str) -> None:
-        if not value.strip() or len(value) <= 4:
+        if (
+            not 5 <= len(value) <= 512
+            or not value.isascii()
+            or not value.isprintable()
+            or " " in value
+        ):
             raise ValueError("Incomplete credential")
         try:
             _backend().set_password(self._service, self._account, value)
