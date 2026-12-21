@@ -11,3 +11,18 @@ dist/
 .env.*
 *.log
 *.sqlite*
+
+# Keep downloaded models, speaker references and generated audio local.
+.voice-lab/
+*.onnx
+*.safetensors
+*.pth
+*.pt
+*.aif
+*.aiff
+*.wav
+*.flac
+*.npz
+*.npy
+*.tar.bz2
+*.zip
