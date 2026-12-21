@@ -37,6 +37,8 @@ class Settings(QDialog):
         self.resize(625, 635)
         self.weather = weather
         root = QVBoxLayout(self)
+        root.setContentsMargins(20, 18, 20, 18)
+        root.setSpacing(16)
         title = QLabel("MATRIX   /   Settings")
         title.setObjectName("title")
         header = QHBoxLayout()
@@ -129,6 +131,7 @@ class Settings(QDialog):
         close.clicked.connect(self.reject)
         row.addWidget(close)
         self.save_button = QPushButton("Apply interface")
+        self.save_button.setObjectName("primary")
         self.save_button.clicked.connect(self._apply)
         row.addWidget(self.save_button)
         self.tabs.currentChanged.connect(lambda i: self.save_button.setVisible(i == 0))

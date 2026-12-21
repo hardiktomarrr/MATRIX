@@ -12,10 +12,12 @@ from matrix.security.redaction import Code, diagnostic_logger, install_exception
 from matrix.ui.bridge import Bridge
 from matrix.ui.desktop import DesktopWorker
 from matrix.ui.modes import ModeManager
+from matrix.ui.theme import install_theme
 
 
 def main() -> int:
     app = QApplication(sys.argv)
+    install_theme(app)
     app.setApplicationName("MATRIX")
     app.setQuitOnLastWindowClosed(False)
     session = Session(Capabilities(detect_session(os.environ, app.platformName())))

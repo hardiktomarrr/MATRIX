@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 
 from matrix.core.events import HealthChanged, SessionStateChanged
 from matrix.core.session import Session, State
-from matrix.ui.theme import STYLES
+from matrix.ui.theme import BRIGHT, CONTAINER, GLOW, LOW, SOFT, STYLES
 
 
 class Mark(QWidget):
@@ -27,15 +27,15 @@ class Mark(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         halo = QRadialGradient(32, 32, 32)
-        halo.setColorAt(0, QColor("#105582"))
-        halo.setColorAt(1, QColor("#061322"))
+        halo.setColorAt(0, QColor(CONTAINER))
+        halo.setColorAt(1, QColor(LOW))
         painter.fillRect(self.rect(), halo)
-        painter.setPen(QPen(QColor("#196a9b"), 1))
+        painter.setPen(QPen(QColor(BRIGHT), 1))
         painter.drawEllipse(8, 8, 48, 48)
-        painter.setPen(QPen(QColor("#48f3ff"), 2))
+        painter.setPen(QPen(QColor(GLOW), 2))
         for angle in range(0, 360, 90):
             painter.drawArc(3, 3, 58, 58, 16 * (angle + 9), 16 * 72)
-        painter.setPen(QPen(QColor("#68fbff"), 4, cap=Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(QColor(SOFT), 4, cap=Qt.PenCapStyle.RoundCap))
         painter.drawPolyline(
             QPolygon([QPoint(x, y) for x, y in [(20, 42), (20, 22), (32, 36), (44, 22), (44, 42)]])
         )
@@ -64,7 +64,7 @@ class HealthOverlay(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         else:
             self.setObjectName("fallback")
-        self.setStyleSheet(STYLES + "QWidget#fallback { background: #061322; }")
+        self.setStyleSheet(STYLES)
         wrapper = QVBoxLayout(self)
         wrapper.setContentsMargins(0, 0, 0, 0)
         panel = QFrame()

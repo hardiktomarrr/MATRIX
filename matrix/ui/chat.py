@@ -5,6 +5,19 @@ from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QWidget
 
 from matrix.ui.art import font
+from matrix.ui.theme import (
+    ABYSS,
+    BRIGHT,
+    CONTAINER,
+    EDGE,
+    GLOW,
+    HIGH,
+    LINE,
+    LOWEST,
+    MUTED,
+    SOFT,
+    TEXT,
+)
 
 
 class Composer(QWidget):
@@ -19,17 +32,18 @@ class Composer(QWidget):
         self.input.setPlaceholderText("Ask MATRIX…")
         self.input.setAccessibleName("Message")
         self.input.setFont(font(15))
-        self.input.setStyleSheet("""
-          QLineEdit {background:#020f1f;color:#e3f8ff;border:1px solid #19849e;
-                     border-radius:8px;padding:7px 9px;selection-background-color:#17546b;}
-          QLineEdit:focus {border-color:#54f4ff;}
+        self.input.setStyleSheet(f"""
+          QLineEdit {{background:{ABYSS};color:{TEXT};border:1px solid {EDGE};
+                     border-radius:9px;padding:8px 11px;selection-background-color:{CONTAINER};}}
+          QLineEdit:focus {{border-color:{SOFT};}}
         """)
         self.send = QPushButton("Send")
         self.send.setFont(font(15, True))
-        self.send.setStyleSheet("""
-          QPushButton {background:#6ceefa;color:#04162a;border:1px solid #8cffff;
-                       border-radius:7px;padding:7px 14px;}
-          QPushButton:disabled {background:#133b50;color:#b2d5dd;border-color:#285771;}
+        self.send.setStyleSheet(f"""
+          QPushButton {{background:{GLOW};color:{ABYSS};border:1px solid {BRIGHT};
+                       border-radius:9px;padding:8px 16px;}}
+          QPushButton:hover, QPushButton:focus {{background:{SOFT};border-color:{SOFT};}}
+          QPushButton:disabled {{background:{HIGH};color:{MUTED};border-color:{LINE};}}
         """)
         layout.addWidget(self.input)
         layout.addWidget(self.send)
@@ -45,9 +59,10 @@ class Transcript(QPlainTextEdit):
         self.setAccessibleName("Session transcript")
         self.setFont(font(16))
         self.setPlaceholderText("Session transcript · Only the new message is sent.")
-        self.setStyleSheet("""
-          QPlainTextEdit {color:#e6f7ff;background:#051628;border:1px solid #23758e;
-                          border-radius:10px;padding:9px;selection-background-color:#17647e;}
+        self.setStyleSheet(f"""
+          QPlainTextEdit {{color:{TEXT};background:{LOWEST};border:1px solid {LINE};
+                          border-radius:12px;padding:12px;selection-background-color:{CONTAINER};}}
+          QPlainTextEdit:focus {{border-color:{GLOW};}}
         """)
         self._shown = ""
 

@@ -26,6 +26,9 @@ matrix-assistant = "matrix.app:main"
 [tool.setuptools.packages.find]
 include = ["matrix", "matrix.*"]
 
+[tool.setuptools.package-data]
+"matrix.ui" = ["fonts/*.ttf", "fonts/*.txt"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 100

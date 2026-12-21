@@ -1,57 +1,115 @@
-"""Shared desktop styles."""
+"""Deep Teal palette and desktop controls. Font resources are loaded locally."""
 
-STYLES = """
-QWidget { background: transparent; color: #e6f6ff; font-size: 10pt; }
-QFrame#panel { background: #061322; border: 1px solid #178698; border-radius: 16px; }
-QLabel#brand { color: #5df5ff; font-size: 16pt; font-weight: bold; letter-spacing: 3px; }
-QLabel#subtitle, QLabel#key { color: #a6bfd2; }
-QLabel#state { color: #65f3e3; padding: 5px 10px; background: #083238;
-               border: 1px solid #17646c; border-radius: 11px; font-weight: bold; }
-QLabel#notice { color: #a4eaff; background: #0a2238; border-radius: 7px; padding: 9px; }
-QLabel#heading { color: #54ddeb; font-weight: bold; font-size: 9pt; letter-spacing: 1px; }
-QFrame#rule { background: #19364d; }
-QPushButton { border: 1px solid #355771; border-radius: 7px; padding: 8px 14px;
-              background: #102339; font-weight: bold; }
-QPushButton#refresh { color: #051e2a; background: #59e6f4; border-color: #59e6f4; }
-QPushButton:hover, QPushButton#refresh:hover { background: #174360; color: white; }
-QPushButton:focus, QPushButton#refresh:focus { border: 2px solid white; padding: 7px 13px; }
-QPushButton#refresh:disabled { background: #17364a; color: #aec9d9; border-color: #17364a; }
-QScrollBar:vertical { width: 7px; }
-QScrollBar::handle:vertical { background: #347a93; border-radius: 3px; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
-"""
+from pathlib import Path
 
-PANEL_STYLE = """
-QWidget {color:#dcf6ff; font-family:Ubuntu; font-size:14px;}
-QDialog, QMenu {background:#061426; border:1px solid #1d889e;}
-QLabel {background:transparent;}
-QLineEdit, QSpinBox {background:#031120; color:#e8faff; border:1px solid #235775;
-                    border-radius:6px; padding:7px 9px; selection-background-color:#17546b;}
-QLineEdit:focus, QSpinBox:focus {border-color:#4beaff;}
-QLabel#summary {background:#0b2940; color:#82f5f8; padding:8px; border-radius:6px;}
-QPushButton#primary {background:#58e7f5; color:#021627; font-weight:bold;}
-QPushButton, QComboBox, QDoubleSpinBox {
- background:#0a2238; border:1px solid #197289; border-radius:7px; padding:6px 10px;
-}
-QPushButton:disabled {color:#90acba; border-color:#20485c;}
-QPushButton:hover, QMenu::item:selected {background:#0b3e57; color:#63ffff;}
-QPushButton:focus, QComboBox:focus, QCheckBox:focus {border:2px solid white;}
-QMenu::item {padding:8px 22px;}
-QComboBox QAbstractItemView {background:#0a2238; color:white; selection-background-color:#14667f;}
-QLabel#title {font-size:19px; color:#66f8ff; font-weight:bold;}
-QFrame#card {background:#061426; border:1px solid #24d8ee; border-radius:14px;}
-QTabWidget::pane {border:1px solid #215072; padding:10px;}
-QTabBar::tab {background:#0a2238; padding:9px;}
-QTabBar::tab:selected {background:#135071; color:#93ffff;}
-"""
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette
+
+ABYSS = "#070D12"
+LOWEST = "#0B131A"
+LOW = "#0E1922"
+SURFACE = "#12222E"
+HIGH = "#162B3A"
+HIGHEST = "#1F3B4D"
+TEAL = "#2A6F82"
+CONTAINER = "#003642"
+BRIGHT = "#74B4C9"
+GLOW = "#90D0E5"
+SOFT = "#B2EBFF"
+TEXT = "#DBF5FF"
+SECONDARY = "#3D8093"
+AMBER = "#FBB980"
+MUTED = "#A4ADB0"
+LINE = "#1F4A59"
+EDGE = "#599AAE"
+ERROR = "#FF897D"
+
+DISPLAY = "Space Grotesk"
+BODY = "Ubuntu"
+MONO = "Space Mono"
+
+
+def install_theme(app):
+    for path in Path(__file__).with_name("fonts").glob("*.ttf"):
+        QFontDatabase.addApplicationFont(str(path))
+    app.setFont(QFont(BODY, 10))
+    # Cover native Qt controls, including menus, text selection and tooltips.
+    palette = QPalette()
+    roles = QPalette.ColorRole
+    for role, value in (
+        (roles.Window, ABYSS),
+        (roles.WindowText, TEXT),
+        (roles.Base, LOWEST),
+        (roles.AlternateBase, LOW),
+        (roles.Text, TEXT),
+        (roles.PlaceholderText, MUTED),
+        (roles.Button, SURFACE),
+        (roles.ButtonText, TEXT),
+        (roles.Accent, BRIGHT),
+        (roles.Highlight, CONTAINER),
+        (roles.HighlightedText, TEXT),
+        (roles.Link, GLOW),
+        (roles.ToolTipBase, HIGH),
+        (roles.ToolTipText, TEXT),
+    ):
+        palette.setColor(role, QColor(value))
+    app.setPalette(palette)
+
+
+def color(value, alpha):
+    result = QColor(value)
+    result.setAlphaF(max(0.0, min(1.0, alpha)))
+    return result
 
 
 def panel_style(contrast=False):
-    if not contrast:
-        return PANEL_STYLE
-    return (
-        PANEL_STYLE.replace("#061426", "#000000")
-        .replace("#dcf6ff", "#ffffff")
-        .replace("#197289", "#ffffff")
-        .replace("#90acba", "#ffffff")
-    )
+    border = GLOW if contrast else LINE
+    muted = TEXT if contrast else MUTED
+    return f"""
+    QWidget {{color:{TEXT}; font-family:{BODY}; font-size:14px;}}
+    QDialog, QMenu {{background:{LOWEST}; border:1px solid {border};}}
+    QLabel, QCheckBox {{background:transparent;}}
+    QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+        background:{ABYSS}; border:1px solid {border}; border-radius:7px; padding:7px 9px;
+        selection-background-color:{CONTAINER}; selection-color:{TEXT};}}
+    QPushButton {{background:{SURFACE}; border:1px solid {border}; border-radius:8px;
+                 padding:7px 12px;}}
+    QPushButton:hover, QMenu::item:selected {{background:{HIGH}; color:{SOFT};}}
+    QPushButton#primary, QPushButton#refresh {{
+        background:{GLOW}; color:{ABYSS}; border-color:{GLOW}; font-weight:bold;}}
+    QPushButton#primary:hover, QPushButton#refresh:hover {{background:{SOFT};}}
+    QPushButton:disabled, QPushButton#primary:disabled, QPushButton#refresh:disabled,
+    QComboBox:disabled, QCheckBox:disabled, QLineEdit:disabled {{
+        color:{muted}; border-color:{border}; background:{LOW};}}
+    QPushButton:focus, QPushButton#primary:focus, QPushButton#refresh:focus,
+    QComboBox:focus, QLineEdit:focus, QSpinBox:focus,
+    QDoubleSpinBox:focus {{border:1px solid {SOFT};}}
+    QCheckBox:focus {{outline:1px solid {SOFT};}}
+    QMenu::item {{padding:8px 22px;}}
+    QMenu::separator {{height:1px; background:{border}; margin:5px 10px;}}
+    QMenu::item:disabled {{color:{muted};}}
+    QComboBox QAbstractItemView {{background:{LOW}; selection-background-color:{CONTAINER};}}
+    QLabel#summary, QLabel#notice {{background:{SURFACE}; color:{SOFT};
+                                   padding:9px; border-radius:8px;}}
+    QLabel#title, QLabel#brand {{font-family:'{DISPLAY}'; font-size:21px;
+                               color:{GLOW}; font-weight:bold;}}
+    QFrame#card, QFrame#panel {{background:{LOW}; border:1px solid {border}; border-radius:14px;}}
+    QTabWidget::pane {{background:{LOW}; border:1px solid {border}; padding:10px;}}
+    QTabBar::tab {{background:{LOWEST}; color:{muted}; padding:10px 12px;}}
+    QTabBar::tab:selected {{background:{CONTAINER}; color:{SOFT};}}
+    QScrollBar:vertical {{background:{LOWEST}; width:8px;}}
+    QScrollBar::handle:vertical {{background:{EDGE}; border-radius:4px; min-height:20px;}}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{height:0px;}}
+    """
+
+
+STYLES = (
+    panel_style()
+    + f"""
+QWidget#fallback, QScrollArea, QScrollArea QWidget {{background:{LOW};}}
+QLabel#subtitle, QLabel#key {{color:{MUTED};}}
+QLabel#state {{color:{SOFT}; padding:5px 10px; background:{CONTAINER};
+              border-radius:10px; font-family:'{MONO}';}}
+QLabel#heading {{color:{BRIGHT}; font-weight:bold; font-family:'{DISPLAY}'; letter-spacing:1px;}}
+QFrame#rule {{background:{LINE};}}
+"""
+)
