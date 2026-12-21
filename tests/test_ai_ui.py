@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QLineEdit
 
 from matrix.core.appearance import Appearance
 from matrix.core.orchestrator import Orchestrator
-from matrix.core.session import Session
+from matrix.core.session import Session, State
 from matrix.platform.capabilities import Capabilities, DesktopSession
 from matrix.providers.base import Status
 from matrix.providers.registry import Registry
@@ -130,12 +130,15 @@ def test_real_orchestrator_mock_wire(live_ui, qtbot, tmp_path):
     qtbot.keyClick(m.orb.composer.input, Qt.Key.Key_Return)
     qtbot.waitUntil(lambda: "first " in m.orb.console.toPlainText())
     assert m.ai.busy and m.session.interaction.cloud
+    assert m.orb.core.state == State.EXECUTING
     m.switch()
     assert m.full.canvas.console.isVisible()
+    assert m.full.canvas.core.state == State.EXECUTING
     assert "first " in m.full.canvas.console.toPlainText()
     release.set()
     qtbot.waitUntil(lambda: not m.ai.busy)
     assert m.ai.answer == "first <b>last</b>"
+    assert m.full.canvas.core.state == State.IDLE
     assert m.orb.console.toPlainText() == m.full.canvas.console.toPlainText()
     assert not m.session.interaction.cloud
     for prompt in ("second", "third"):
@@ -143,6 +146,7 @@ def test_real_orchestrator_mock_wire(live_ui, qtbot, tmp_path):
         m.full.canvas.composer.send.click()
         qtbot.waitUntil(lambda prompt=prompt: prompt in m.ai.transcript and not m.ai.busy)
         assert m.ai.status == Status.REJECTED
+        assert m.full.canvas.core.state == State.ERROR
         assert m.full.canvas.provider.text() == "Key rejected"
     assert len(calls) == 3
     assert b"a question" not in calls[2]

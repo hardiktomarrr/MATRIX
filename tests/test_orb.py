@@ -86,3 +86,42 @@ def test_saved_offset_restores_on_same_screen(orb):
     orb.move(origin)
     orb.restore()
     assert orb.pos() == origin + QPoint(73, 86)
+
+
+def test_level_trace_is_sampled_and_cleared(orb):
+    from matrix.core.session import State
+
+    turn = orb.session.interaction
+    turn.audio_level = 0.6
+    orb.refresh()
+    assert not orb.waveform
+    turn.state = State.LISTENING
+    orb.refresh()
+    turn.audio_level = 0.23
+    orb.refresh()
+    assert list(orb.waveform) == [0.6, 0.23]
+    orb.apply(Appearance(reduced_motion=True))
+    assert not orb.waveform
+    assert not orb.core.timer.isActive()
+
+
+def test_software_render_is_stable_with_reduced_motion(qtbot, monkeypatch):
+    from matrix.core.session import State
+    from matrix.ui import core
+
+    monkeypatch.setattr(core, "supports_gl", lambda: False)
+    widget = core.Core()
+    qtbot.addWidget(widget)
+    widget.resize(300, 300)
+    widget.show()
+    widget.display(State.IDLE, True)
+    idle = widget.grab().toImage()
+    widget.motion.advance(0.1)
+    assert widget.grab().toImage() == idle
+    widget.display(State.ERROR, True)
+    assert widget.grab().toImage() != idle
+    assert not widget.timer.isActive()
+    widget.display(State.THINKING, False)
+    before = widget.grab().toImage()
+    widget.motion.advance(0.1)
+    assert widget.grab().toImage() != before

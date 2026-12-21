@@ -2,16 +2,11 @@
 
 from functools import lru_cache
 
-from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap, QPolygonF, QRadialGradient
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap, QRadialGradient
 from PyQt6.QtSvg import QSvgRenderer
 
-CYAN = "#40f5ff"
-ICE = "#e3f8ff"
-MUTED = "#94bcd2"
-BLUE = "#309cff"
-GOLD = "#ffc960"
-GREEN = "#58f3b4"
+from matrix.ui.theme import BODY, BRIGHT
 
 PATHS = {
     "home": "M2 11L12 3L22 11M5 10V21H10V15H14V21H19V10",
@@ -51,7 +46,7 @@ PATHS = {
 
 
 @lru_cache(maxsize=160)
-def icon(name: str, color: str = CYAN) -> QIcon:
+def icon(name: str, color: str = BRIGHT) -> QIcon:
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         f'<path fill="none" stroke="{color}" stroke-width="1.8" stroke-linecap="round" '
@@ -65,10 +60,10 @@ def icon(name: str, color: str = CYAN) -> QIcon:
     return QIcon(target)
 
 
-def font(size, bold=False, spacing=0):
-    f = QFont("Ubuntu")
+def font(size, bold=False, spacing=0, family=BODY):
+    f = QFont(family)
     f.setPixelSize(size)
-    f.setWeight(QFont.Weight.Bold if bold else QFont.Weight.Medium)
+    f.setWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
     f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
     return f
 
@@ -80,20 +75,3 @@ def glow(p, x, y, r, color, intensity=150):
         c.setAlpha(alpha)
         gradient.setColorAt(t, c)
     p.fillRect(QRectF(x - r, y - r, 2 * r, 2 * r), gradient)
-
-
-def frame(p, x, y, w, h, cut=14, fill="#071827", stroke="#188da8"):
-    points = [
-        (cut, 0),
-        (w - cut, 0),
-        (w, cut),
-        (w, h - cut),
-        (w - cut, h),
-        (cut, h),
-        (0, h - cut),
-        (0, cut),
-    ]
-    p.setPen(QPen(QColor(stroke), 1.3))
-    p.setBrush(QColor(fill))
-    p.drawPolygon(QPolygonF([QPointF(x + a, y + b) for a, b in points]))
-    p.setBrush(Qt.BrushStyle.NoBrush)

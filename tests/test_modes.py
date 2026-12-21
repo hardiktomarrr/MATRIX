@@ -158,3 +158,38 @@ def test_continuous_motion_through_tokens_and_switch(manager, qtbot):
     assert canvas.state == State.IDLE
     assert canvas.motion.phase == phase
     assert not orb.timer.isActive()
+
+
+def test_core_stays_centered_on_zoom_scroll_and_transcript(manager, qtbot):
+    manager.configure(Appearance(mode=Mode.FULL, scale=130))
+    window = manager.full
+    canvas = window.canvas
+    window.resize(980, 650)
+    window.horizontalScrollBar().setValue(135)
+    window.verticalScrollBar().setValue(25)
+    qtbot.waitUntil(
+        lambda: canvas.core.geometry() == window.mapFromScene(window.core_rect).boundingRect()
+    )
+    before = canvas.core.geometry()
+    canvas.console_button.click()
+    assert canvas.console.isVisible() and not canvas.greeting.isVisible()
+    assert canvas.core.geometry() == before
+    assert not before.intersects(
+        window.mapFromScene(canvas.console.geometry().toRectF()).boundingRect()
+    )
+    canvas.console_button.click()
+    assert not canvas.console.isVisible() and canvas.greeting.isVisible()
+
+
+def test_connection_test_and_privacy_blocked_are_distinct(manager):
+    from matrix.providers.base import Status
+
+    profile = Profile()
+    account = replace(profile.get(), stored=True, last=Status.UNVERIFIED)
+    manager.assistant_update(AssistantChanged(operation="test", busy=True))
+    assert manager.orb.core.state == State.EXECUTING
+    manager.assistant_update(AssistantChanged(operation="chat", profile=profile.update(account)))
+    assert manager.orb.core.state == State.BLOCKED
+    assert not manager.session.interaction.cloud
+    manager.assistant_update(AssistantChanged(operation="chat", busy=True, local=True))
+    assert manager.orb.core.state == State.THINKING
