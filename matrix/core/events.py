@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock
 
+from matrix.audio.events import AudioLevel, VoiceChanged
 from matrix.core.session import State
 from matrix.providers.base import Provider, Status
 from matrix.providers.profile import Profile
@@ -40,7 +41,7 @@ class AssistantChanged:
         return current.status
 
 
-Event = SessionStateChanged | HealthChanged | AssistantChanged
+Event = SessionStateChanged | HealthChanged | AssistantChanged | VoiceChanged | AudioLevel
 
 
 class EventBus:
@@ -55,10 +56,18 @@ class EventBus:
         self._pending: dict[type[Event], Event] = {}
 
     def publish(self, event: Event) -> None:
-        if type(event) not in (SessionStateChanged, HealthChanged, AssistantChanged):
+        if type(event) not in (
+            SessionStateChanged,
+            HealthChanged,
+            AssistantChanged,
+            VoiceChanged,
+            AudioLevel,
+        ):
             raise TypeError("Unsupported event")
         with self._lock:
             wake = not self._pending
+            if isinstance(event, VoiceChanged):
+                self._pending.pop(AudioLevel, None)
             self._pending.pop(type(event), None)
             self._pending[type(event)] = event
         if wake:
