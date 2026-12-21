@@ -42,3 +42,27 @@ The listing says Apache 2.0. Its description says the uploader collected the
 recordings online and disclaims rights to them. Speaker and recording rights
 are unresolved. No bundled clips, training, or automatic production enrolment.
 The quantity of unique clean aligned speech has not been established.
+
+## Reference preparation
+
+The separate review pass produced 12 unique mono PCM16 clips at 24 kHz, each
+with a normalized TitaNet embedding. Whisper tiny.en FP32 on the converted
+recordings agreed word for word with the INT8 originals on 11 of 12. Both use
+the same model family, so agreement can include shared mistakes. None have
+verified source text. The review manifest preserves both hypotheses and flags
+every clip for review. Only agreeing clips get an `agreed-draft.txt` file.
+There is no automatic copy to active voice settings. An embedding from this
+analysis cannot be passed to a different speaker encoder as conditioning.
+
+To reproduce, use the evaluation setup in [the engine report](voice-benchmarks.md).
+Pass the local ZIP and, optionally, the Kaggle listing metadata as JSON.
+
+```sh
+umask 077
+python -m devtools.voice.dataset "$ZIP" "$LAB/scan" --metadata "$METADATA" \
+  --speaker "$LAB/titanet.onnx" --whisper "$LAB/sherpa-onnx-whisper-tiny.en"
+python -m devtools.voice.prepare "$ZIP" "$LAB/scan/inspection.json" "$LAB/review" "$LAB"
+```
+
+Store the review folder privately. Treat voice prints and transcripts as
+sensitive data. Delete the folder when the comparison is complete.

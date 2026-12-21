@@ -82,12 +82,12 @@ def speaker_model(path):
     )
 
 
-def recognizer(directory):
+def recognizer(directory, *, precision=".int8"):
     import sherpa_onnx as so
 
     return so.OfflineRecognizer.from_whisper(
-        encoder=str(next(directory.glob("*-encoder.int8.onnx"))),
-        decoder=str(next(directory.glob("*-decoder.int8.onnx"))),
+        encoder=str(next(directory.glob(f"*-encoder{precision}.onnx"))),
+        decoder=str(next(directory.glob(f"*-decoder{precision}.onnx"))),
         tokens=str(next(directory.glob("*tokens.txt"))),
         num_threads=3,
         provider="cpu",
