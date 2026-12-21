@@ -19,8 +19,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["ruff>=0.6,<1", "pytest>=8,<10", "pytest-qt>=4.4,<5"]
-voice = ["sherpa-onnx==1.13.8", "numpy>=1.26,<3"]
-voice-lab = ["soundfile>=0.12,<1", "numpy>=1.26,<3"]
+voice = ["sherpa-onnx==1.13.8", "numpy>=1.26,<3", "soxr>=0.5,<2"]
+voice-lab = ["soundfile>=0.12,<1", "numpy>=1.26,<3", "soxr>=0.5,<2"]
+voice-eval = ["onnxruntime>=1.19,<2"]
 
 [project.gui-scripts]
 matrix-assistant = "matrix.app:main"
