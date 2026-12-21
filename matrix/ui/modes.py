@@ -62,7 +62,7 @@ class ModeManager(QObject):
 
     def start(self, prefs, apps, writable):
         self.prefs = prefs
-        self.full = FullWindow(self.session, self.actions, apps)
+        self.full = FullWindow(self.session, self.actions, apps, motion=self.orb.core.motion)
         for composer in (self.orb.composer, self.full.canvas.composer):
             composer.requested.connect(lambda c=composer: self.ask(c))
         self.orb.apply(prefs)
@@ -100,14 +100,25 @@ class ModeManager(QObject):
         interaction.cloud = view.cloud_active or self.weather_active
         interaction.notice = view.notice
         interaction.preview = view.answer
-        if view.operation == "chat" and view.busy:
-            interaction.state = State.THINKING
-            interaction.task = "Local Ollama" if view.local else "Processing message"
-        else:
-            interaction.state = State.IDLE
-            interaction.task = ""
-        if not view.busy and view.status == Status.REJECTED and not view.local:
-            interaction.state = State.ERROR
+        interaction.state = State.IDLE
+        interaction.task = ""
+        if view.busy and view.operation == "chat":
+            # A text delta indicates processing, never playback or microphone activity.
+            interaction.state = State.EXECUTING if view.answer else State.THINKING
+            interaction.task = "Receiving response" if view.answer else "Thinking…"
+            if view.local:
+                interaction.task += " · Local Ollama"
+        elif view.busy and view.operation == "test":
+            interaction.state = State.EXECUTING
+            interaction.task = "Testing connection…"
+        elif not view.busy and not view.local:
+            if view.status == Status.REJECTED or (
+                view.operation in ("chat", "test")
+                and view.status in (Status.OFFLINE, Status.INVALID, Status.LIMITED, Status.MODEL)
+            ):
+                interaction.state = State.ERROR
+            elif view.operation == "chat" and view.status == Status.BLOCKED:
+                interaction.state = State.BLOCKED
         if view.operation != "chat" or not interaction.preview:
             interaction.preview = view.notice or ("Working…" if view.busy else "")
         if view.operation == "chat" and view.local and view.answer:

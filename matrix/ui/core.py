@@ -1,130 +1,229 @@
-"""Cached dial artwork. Only the sweep and audio response change between frames."""
+"""Native plasma and orbit painting, in centered 500-unit coordinates."""
 
-from math import cos, pi, sin
+from math import cos, radians, sin, tau
 from time import monotonic
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
+from PyQt6.QtGui import (
+    QColor,
+    QConicalGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QRadialGradient,
+)
 from PyQt6.QtWidgets import QWidget
 
 from matrix.core.session import State
-from matrix.ui.art import BLUE, CYAN, GOLD, GREEN, font, glow
+from matrix.ui.art import glow
+from matrix.ui.motion import MOTION as MOTION
+from matrix.ui.motion import Motion
+from matrix.ui.theme import (
+    ABYSS,
+    AMBER,
+    BRIGHT,
+    CONTAINER,
+    ERROR,
+    GLOW,
+    LOWEST,
+    SECONDARY,
+    SOFT,
+    TEAL,
+    TEXT,
+    color,
+)
 
-# Accent, revolutions per minute, pulse depth.
-MOTION = {
-    State.IDLE: (CYAN, 1.8, 0.04),
-    State.LISTENING: (GREEN, 5, 0.30),
-    State.THINKING: (BLUE, -12, 0.10),
-    State.SPEAKING: ("#70caff", 8, 0.40),
-    State.EXECUTING: (GOLD, 11, 0.14),
-    State.BLOCKED: ("#ffac60", -2, 0.08),
-    State.ERROR: ("#ff6a89", -4, 0.16),
-}
+
+def arc(p, r, start, span, width, ink):
+    pen = QPen(QColor(ink), width, cap=Qt.PenCapStyle.RoundCap)
+    p.setPen(pen)
+    p.drawArc(QRectF(-r, -r, 2 * r, 2 * r), round(start * 16), round(span * 16))
 
 
-def arc(p, r, start, span, width, color):
-    p.setPen(QPen(QColor(color), width))
-    p.drawArc(QRectF(-r, -r, 2 * r, 2 * r), int(start * 16), int(span * 16))
-
-
-def dial(p, accent, small):
-    glow(p, 0, 0, 249, "#0071d6", 210)
+def atmosphere(p, small):
+    """Static, soft light behind the moving contours. Cache at the display resolution."""
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#021326"))
-    p.drawEllipse(QPointF(), 194, 194)
+    gradient = QRadialGradient(0, 0, 249)
+    for stop, ink, alpha in (
+        (0.0, ABYSS, 1.0),
+        (0.33, CONTAINER, 1.0),
+        (0.51, TEAL, 0.45),
+        (0.65, CONTAINER, 0.46),
+        (0.82, LOWEST, 0.97 if small else 0.23),
+        (0.92, ABYSS, 0.75 if small else 0.06),
+        (1.0, ABYSS, 0.0),
+    ):
+        gradient.setColorAt(stop, color(ink, alpha))
+    p.setBrush(gradient)
+    p.drawEllipse(QPointF(), 249, 249)
     p.setBrush(Qt.BrushStyle.NoBrush)
-    for radius, color, width in [
-        (219, "#0d7692", 1),
-        (205, "#145c8d", 3),
-        (197, accent, 2),
-        (184, "#004984", 12),
-        (174, BLUE, 2),
-        (155, "#042f52", 18),
-        (141, accent, 1),
-        (131, "#1268a3", 2),
-        (111, "#14568b", 1),
-    ]:
-        arc(p, radius, 0, 360, width, color)
-    for r in [191, 135]:
-        for width, alpha in [(23, 22), (13, 45), (7, 80), (2, 250)]:
-            c = QColor(accent)
-            c.setAlpha(alpha)
-            arc(p, r, 10, 87, width, c)
-            arc(p, r, 190, 87, width, c)
-    for i in range(120 if small else 240):
-        angle = i * (3 if small else 1.5)
-        arc(
-            p,
-            156,
-            angle,
-            1.65 if small else 0.8,
-            13 if i % 5 == 0 else 7,
-            accent if i % 5 == 0 else "#267eae",
+    p.setPen(QPen(color(BRIGHT, 0.45), 1.65 if small else 1))
+    for i in range(72):
+        if not small or i % 2 == 0:
+            p.drawLine(0, -200, 0, -207 if i % 6 == 0 else -203)
+        p.rotate(5)
+
+
+def orbits(p, motion, small):
+    light = motion.light
+    weight = 1.48 if small else 1.0
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for i, (radius, angle) in enumerate(zip(motion.radii, motion.angles, strict=True)):
+        arc(p, radius, 0, 360, weight, color(BRIGHT, 0.24 + 0.22 * light))
+        span = (58, 84, 108)[i]
+        ink = (BRIGHT, GLOW, SOFT)[i]
+        for offset, length in ((0, span), (178, span * 0.64)):
+            start = angle + offset
+            arc(p, radius, start, length, weight * (5 + 3 * light), color(TEAL, 0.2))
+            arc(
+                p,
+                radius,
+                start,
+                length,
+                weight * (1.65 + i * 0.42),
+                color(ink, 0.78 + 0.22 * light),
+            )
+        tip = angle + span if i != 1 else angle
+        x, y = radius * cos(radians(tip)), -radius * sin(radians(tip))
+        glow(p, x, y, 17 + 10 * light, GLOW, round(135 + 100 * light))
+        p.setPen(QPen(QColor(TEXT), 4.5 * weight, cap=Qt.PenCapStyle.RoundCap))
+        p.drawPoint(QPointF(x, y))
+        arc(p, radius, angle + span + 6, 3 + i, 2.4 * weight, AMBER if i == 1 else ink)
+        if i == 1:
+            arc(p, radius - 11, angle + 113, 17, 2.2 * weight, AMBER)
+        if i == 2:
+            arc(p, radius - 9, -angle * 0.7, 360, weight, color(SECONDARY, 0.64))
+            for strength, tint in ((motion.blocked, AMBER), (motion.error, ERROR)):
+                if strength > 0.002:
+                    arc(p, radius, 0, 360, 3 * weight, color(tint, strength))
+
+
+# Closed radial harmonics avoid seams. There is no first harmonic (translation).
+DIRECTIONS = tuple((t, cos(t), sin(t)) for t in (tau * i / 48 for i in range(48)))
+
+
+def filament(flow, layer, warp):
+    points = []
+    for t, x, y in DIRECTIONS:
+        offset = (
+            sin(3 * t - flow + layer) * 8.5
+            + sin(4 * t + flow * 1.21 - layer * 0.7) * 5.6
+            + sin(7 * t - flow * 0.67 + layer * 1.8) * 2.7
         )
-    for i in range(120):
-        p.save()
-        p.rotate(3 * i)
-        p.setPen(QPen(QColor(accent if i % 5 == 0 else "#1a7ba4"), 2 if i % 5 == 0 else 1))
-        p.drawLine(0, -207, 0, -227 if i % 5 == 0 else -215)
-        p.restore()
-    for i in range(48):
-        arc(p, 184, i * 7.5, 6, 8, [BLUE, accent, "#0c5483", accent][i % 4])
-    for i in range(12):
-        arc(p, 119, i * 30, 22, 3, "#0a6c9a")
-        arc(p, 101, i * 30, 26, 1, "#125276")
-    for i in range(25):
-        arc(p, 167, 122 + i * 3, 2.5, 5, GOLD)
-    for x, y in ((0, -196), (0, 196), (-196, 0), (196, 0)):
-        glow(p, x, y, 38, accent, 240)
-        glow(p, x, y, 12, "#ffffff", 255)
-    glow(p, 0, 0, 111, "#0797ec", 180)
+        r = 93 + layer * 3.6 + offset * warp
+        points.append(QPointF(x * r, y * r))
+    path = QPainterPath((points[-1] + points[0]) * 0.5)
+    for i, control in enumerate(points):
+        path.quadTo(control, (control + points[(i + 1) % len(points)]) * 0.5)
+    path.closeSubpath()
+    return path
+
+
+def plasma(p, motion, small):
+    p.save()
+    p.scale(motion.scale, motion.scale)
+    light = motion.light
+    flow = motion.flow
+    warp = 0.8 + light * 0.35
+    # A dark well behind the mark, a luminous limb and a translucent outer corona.
+    body = QRadialGradient(0, 0, 138)
+    for stop, ink, alpha in (
+        (0.0, LOWEST, 1.0),
+        (0.30, ABYSS, 1.0),
+        (0.48, CONTAINER, 1.0),
+        (0.62, SECONDARY, 0.82),
+        (0.69, GLOW, 0.55 + 0.39 * light),
+        (0.79, TEAL, 0.5),
+        (1.0, TEAL, 0.0),
+    ):
+        body.setColorAt(stop, color(ink, alpha))
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(accent))
-    mark = [
-        (-39, 16),
-        (-39, -34),
-        (-27, -34),
-        (0, -4),
-        (27, -34),
-        (39, -34),
-        (39, 16),
-        (26, 16),
-        (26, -14),
-        (0, 15),
-        (-26, -14),
-        (-26, 16),
-    ]
-    p.drawPolygon(QPolygonF([QPointF(x, y - 7) for x, y in mark]))
+    p.setBrush(body)
+    p.drawEllipse(QPointF(), 138, 138)
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.setPen(QColor("#a6fbff"))
-    p.setFont(font(22, True, 3))
-    p.drawText(QRectF(-110, 16, 220, 34), Qt.AlignmentFlag.AlignCenter, "MATRIX")
+    # Each family sweeps through different folds. Finer strokes share the same flow.
+    for side in (-1, 1):
+        ribbon = QConicalGradient(0, 0, side * flow * 22)
+        for stop, ink, alpha in (
+            (0.0, SOFT, 0.98),
+            (0.21, BRIGHT, 0.15),
+            (0.34, TEAL, 0.24),
+            (0.54, TEXT, 1.0),
+            (0.71, GLOW, 0.2),
+            (0.86, BRIGHT, 0.5),
+            (1.0, SOFT, 0.98),
+        ):
+            ribbon.setColorAt(stop, color(ink, alpha))
+        for index in range(-3, 4, 2 if small else 1):
+            layer = index * 0.54 + side * 0.75
+            path = filament(side * flow + side * 1.5, layer, warp)
+            if abs(index) == 1:
+                p.setPen(QPen(color(GLOW, 0.12 + light * 0.085), 9.0))
+                p.drawPath(path)
+            p.setOpacity((0.86 - abs(index) * 0.16) * (0.78 + 0.22 * light))
+            p.setPen(QPen(ribbon, (2.5 if small else 1.45) + light * 0.4))
+            p.drawPath(path)
+            p.setOpacity(1.0)
+    p.restore()
+    # The mark stays anchored while the plasma expands around it.
+    p.setPen(
+        QPen(
+            QColor(SOFT),
+            6.5 if small else 5.5,
+            cap=Qt.PenCapStyle.RoundCap,
+            join=Qt.PenJoinStyle.RoundJoin,
+        )
+    )
+    p.drawPolyline(
+        QPolygonF([QPointF(x, y) for x, y in ((-26, 21), (-26, -21), (0, 7), (26, -21), (26, 21))])
+    )
 
 
 class Core(QWidget):
-    def __init__(self, parent=None, *, small=False):
+    def __init__(self, parent=None, *, small=False, motion=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.small = small
-        self.state = State.IDLE
-        self.level = 0.0
-        self.reduced = False
+        self.motion = motion or Motion()
         self.cache = None
+        self.active = True
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.update)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self._step)
+
+    @property
+    def state(self):
+        return self.motion.state
 
     def display(self, state, reduced, level=0.0):
-        if state != self.state:
-            self.cache = None
-        self.state, self.reduced, self.level = state, reduced, max(0, min(1, level))
+        self.motion.target(state, reduced, level)
         self._schedule()
-        self.update()
+        if reduced:
+            self.update()
+
+    def set_active(self, active):
+        # A proxy widget remains visible in its scene when the outer view is hidden.
+        self.active = active
+        self._schedule()
 
     def _schedule(self):
-        if not self.isVisible() or self.reduced:
+        if not self.active or not self.isVisible() or self.motion.reduced:
             self.timer.stop()
-        else:
-            self.timer.start(160 if self.state == State.IDLE else 40)
+            return
+        interval = 50 if self.state == State.IDLE else 32
+        if not self.timer.isActive():
+            self.last = monotonic()
+            self.timer.start(interval)
+        elif self.timer.interval() != interval:
+            self.timer.setInterval(interval)
+
+    def _step(self):
+        now = monotonic()
+        self.motion.advance(now - self.last)
+        self.last = now
+        self.update()
 
     def showEvent(self, event):
         self._schedule()
@@ -133,7 +232,6 @@ class Core(QWidget):
         self.timer.stop()
 
     def paintEvent(self, event):
-        accent, speed, depth = MOTION.get(self.state, MOTION[State.IDLE])
         size = min(self.width(), self.height())
         pixels = round(size * self.devicePixelRatioF())
         if self.cache is None or self.cache.width() != pixels:
@@ -143,21 +241,12 @@ class Core(QWidget):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.translate(pixels / 2, pixels / 2)
             painter.scale(pixels / 500, pixels / 500)
-            dial(painter, accent, self.small)
+            atmosphere(painter, self.small)
             painter.end()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(self.width() / 2, self.height() / 2)
         p.scale(size / 500, size / 500)
         p.drawPixmap(QRectF(-250, -250, 500, 500), self.cache, QRectF(self.cache.rect()))
-        t = 0 if self.reduced else monotonic()
-        angle = t * speed * 6 % 360
-        pulse = 0 if self.reduced else depth * (sin(t * 3) + 1) + self.level
-        for offset in (0, 180):
-            arc(p, 222, angle + offset, 48, 3, accent)
-            arc(p, 222, angle + offset + 50, 7, 4, "#daffff")
-            arc(p, 129, -angle * 2 + offset, 60, 4, BLUE)
-            x = cos((angle + offset) * pi / 180) * 222
-            y = -sin((angle + offset) * pi / 180) * 222
-            glow(p, x, y, 27, accent, 245)
-        arc(p, 97 + 9 * pulse, 0, 360, 1 + 3 * pulse, accent)
+        orbits(p, self.motion, self.small)
+        plasma(p, self.motion, self.small)

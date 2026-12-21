@@ -249,7 +249,7 @@ class Orb(QWidget):
         p.drawEllipse(QRectF(-101, -22, 202, 44))
         p.restore()
         interaction = self.session.interaction
-        accent = MOTION.get(interaction.state, MOTION[State.IDLE])[0]
+        accent = MOTION.get(interaction.state, MOTION[State.IDLE]).accent
         glow(p, 202, 95, 36, accent, 120)
         frame(p, 195, 33, 190, 119, 11, "#fa041626", accent)
         p.setFont(font(16, True))

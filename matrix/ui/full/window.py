@@ -59,7 +59,7 @@ class Graph(QWidget):
 
 
 class Dashboard(QWidget):
-    def __init__(self, session, actions, apps):
+    def __init__(self, session, actions, apps, *, motion=None):
         super().__init__()
         self.setFixedSize(WIDTH, HEIGHT)
         self.session, self.actions = session, actions
@@ -68,7 +68,7 @@ class Dashboard(QWidget):
         self.nav = []
         self._header()
         self._panels(apps)
-        self._center()
+        self._center(motion)
         self._dock(apps)
         self.metrics(Metrics())
         self.clock_timer = QTimer(self)
@@ -249,8 +249,9 @@ class Dashboard(QWidget):
         self.label(1170, 691, 279, 30, "Reminders unavailable", 18, ICE, True)
         self.label(1170, 721, 275, 26, "Scheduler is off", 15, MUTED)
 
-    def _center(self):
-        self.core = Core(self)
+    def _center(self, motion):
+        self.core = Core(self, motion=motion)
+        self.core.set_active(False)
         self.core.setGeometry(496, 79, 508, 508)
         self.console = Transcript(self)
         self.console.setGeometry(442, 340, 616, 221)
@@ -324,8 +325,6 @@ class Dashboard(QWidget):
     def refresh(self):
         turn = self.session.interaction
         self.core.display(turn.state, self.prefs.reduced_motion, turn.audio_level)
-        if not self.clock_timer.isActive():
-            self.core.timer.stop()
         self.provider.setText(turn.provider_status)
         self.console.display(turn.transcript)
         self.composer.send.setEnabled(not turn.busy)
@@ -415,14 +414,14 @@ class Dashboard(QWidget):
 
 
 class FullWindow(QGraphicsView):
-    def __init__(self, session, actions, apps):
+    def __init__(self, session, actions, apps, *, motion=None):
         super().__init__()
         self.setWindowTitle("MATRIX · Full Interface")
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setBackgroundBrush(QColor("#020d1b"))
         scene = QGraphicsScene(self)
         self.setScene(scene)
-        self.canvas = Dashboard(session, actions, apps)
+        self.canvas = Dashboard(session, actions, apps, motion=motion)
         self.actions = actions
         scene.addWidget(self.canvas)
         self.setSceneRect(QRectF(0, 0, WIDTH, HEIGHT))
@@ -452,11 +451,12 @@ class FullWindow(QGraphicsView):
         super().showEvent(event)
         self.canvas.tick()
         self.canvas.clock_timer.start(1000)
+        self.canvas.core.set_active(True)
         self.canvas.refresh()
 
     def hideEvent(self, event):
         self.canvas.clock_timer.stop()
-        self.canvas.core.timer.stop()
+        self.canvas.core.set_active(False)
         super().hideEvent(event)
 
     def closeEvent(self, event):

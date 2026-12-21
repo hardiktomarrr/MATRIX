@@ -134,3 +134,27 @@ def test_header_hit_target_after_resize(manager, qtbot):
     center = window.mapFromScene(button.geometry().center().toPointF())
     qtbot.mouseClick(window.viewport(), Qt.MouseButton.LeftButton, pos=center)
     assert manager.orb.isVisible()
+
+
+def test_continuous_motion_through_tokens_and_switch(manager, qtbot):
+    m = manager
+    orb = m.orb.core
+    canvas = m.full.canvas.core
+    assert orb.motion is canvas.motion
+    m.assistant_update(AssistantChanged(operation="chat", busy=True))
+    assert orb.state == State.THINKING
+    qtbot.waitUntil(lambda: orb.motion.phase > 0)
+    m.assistant_update(AssistantChanged(operation="chat", answer="First", busy=True))
+    assert orb.state == State.EXECUTING and orb.motion.level == 0
+    timer_id = orb.timer.timerId()
+    phase = orb.motion.phase
+    for _ in range(10):
+        m.assistant_update(AssistantChanged(operation="chat", answer="Next", busy=True))
+        assert orb.timer.timerId() == timer_id
+    m.switch()
+    assert canvas.motion.phase == phase
+    assert not orb.timer.isActive() and canvas.timer.isActive()
+    m.assistant_update(AssistantChanged(operation="chat", answer="Done"))
+    assert canvas.state == State.IDLE
+    assert canvas.motion.phase == phase
+    assert not orb.timer.isActive()
