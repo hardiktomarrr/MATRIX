@@ -62,6 +62,18 @@ for data handling, fallback rules and endpoint changes.
   **Stop** cancels a pending forecast. **Disable cloud and clear weather**
   clears the result. Quit from the orb menu or close the dashboard.
 
+## Deep Teal and motion
+
+The two modes share the same breathing core. While MATRIX waits for text, the
+rings draw closer and brighten. They spread as the response streams and ease
+back to idle when it ends. **Transcript** replaces the greeting under the orb.
+**Settings → Interface → Reduce motion** freezes movement while keeping state
+and privacy indicators visible.
+
+Space Grotesk Bold and Space Mono Regular ship with MATRIX under their SIL
+Open Font Licenses. Body text uses Ubuntu from the desktop. No font downloads
+are needed at runtime. Qt uses the same artwork with OpenGL or software painting.
+
 ## Permissions and checks
 
 - Microphone, camera, screen sharing, memory and cloud default to off. Startup never
@@ -93,8 +105,9 @@ relaunch and check the mode.
 
 Developers can run `.venv/bin/python devtools/state_demo.py` from a source
 checkout for a clearly labeled simulation of seven animation states. This
-separate executable has no audio input and is excluded from the installed
-package. The normal application has no simulation switch.
+separate executable lets you set an example level manually for listening and
+speaking. It has no audio input and is excluded from the installed package.
+The normal application has no simulation switch.
 
 See [Architecture and verification](docs/architecture.md) and the
 [change history](CHANGELOG.md).

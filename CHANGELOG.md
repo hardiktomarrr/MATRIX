@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0 · Deep Teal redesign · 2026-12-21
+
+- Restyled both modes, chat, diagnostics and settings using the supplied palette.
+  Grouped the six dashboard regions into two columns around the central orb.
+- Added a continuous breathing core and three circular orbits that change speed,
+  spacing and light during a turn. Opening the transcript keeps the orb in place.
+- Cached the original artwork and isolated orb repaints from the dashboard.
+  Added tests for mode continuity, real text events, manual levels, reduced
+  motion, zoom, scrolling and rendering without OpenGL.
+
 ## 0.1.0 · Phase 1B · 2026-12-20
 
 - Added provider settings, disclosure, cloud control, test, replacement

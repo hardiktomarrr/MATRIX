@@ -62,7 +62,7 @@ The mode manager owns the two surfaces and one shared interaction object.
 The health inspector remains separate from assistant state. Changing modes
 shows or hides the surfaces and starts or stops dashboard sampling. It never
 replaces the orchestrator. Main-thread Qt timers animate the visible core.
-The static dial and backdrop are cached. Reduced motion stops the core timer.
+The backdrop and individual orb layers are cached. Reduced motion stops the core timer.
 
 The desktop worker loads the UI profile and recognized desktop entry names,
 samples psutil and reads volume through fixed, time-limited pactl calls. It
@@ -132,3 +132,49 @@ the second, and a 401 prevented a subsequent cloud request. No personal
 keyring or external provider was used. Live-provider verification was
 explicitly left pending. The test server and generated markers are absent
 from the installed app.
+
+
+## Deep Teal redesign · 2026-12-21
+
+The visual reference is the supplied Deep Teal HTML. The existing PyQt6 views
+retain the regions and controls in FR-UI-001–010. Both projections share a
+single main-thread motion model. An elapsed-time clock advances independent
+orbital angles, plasma flow and breathing. Eased state parameters change the
+speed, radial spacing, light and core scale without resetting the angles.
+Only the visible view advances the clock. Reduced motion stops it entirely.
+
+The assistant bridge marks a pending message as thinking and streamed text
+as processing. Completion, cancellation and failed requests update the same
+interaction object. Speech and listening use the existing audio level field
+with a fast attack and a slower release. No live audio producer exists yet.
+The source-only preview uses manual input. Text tokens never stand in for
+speech levels.
+
+Qt paints cached vector layers on an OpenGL surface when a desktop context
+can be created. The same painter supports software rendering. The dashboard
+positions the core over the viewport using the scene transform so zoom and
+scrolling keep it centered without repainting the dashboard every frame.
+The Core timers target 50 ms idle and 32 ms active with OpenGL, or 66 ms
+and 40 ms with software painting.
+
+Space Grotesk was instantiated at weight 700 from the Google Fonts variable
+font. Space Mono Regular is bundled unchanged. The licenses are included in
+the installed package under `matrix/ui/fonts`. Ubuntu comes from Linux Mint.
+
+### Verification
+
+On Cinnamon X11 at 1440 × 900 logical pixels and 2× display scale, the app
+started with temporary preferences, expanded the orb, switched modes, opened
+the transcript, settings and health, applied reduced motion and high contrast,
+switched back and exited. The default shortcut was already occupied in this
+session. The UI reported the conflict. Menu and header switching worked.
+
+| Visible view | Idle sample | CPU usage as a fraction of one core | Median frame interval |
+| --- | --- | --- | --- |
+| Orb | 2.6 s | 3.8% | 50.08 ms |
+| Full Interface | 4.2 s | 8.8% | 50.05 ms |
+
+These are short local observations. The 107-test suite passed both on the
+desktop and with offscreen Qt, including mock streaming, error handling,
+a frozen software frame and shared motion across modes. Live audio, an
+external AI provider and a native Wayland session remain unverified.
