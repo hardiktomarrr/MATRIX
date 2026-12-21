@@ -62,6 +62,7 @@ def color(value, alpha):
 
 
 def panel_style(contrast=False):
+    icons = Path(__file__).with_name("icons").as_posix()
     border = GLOW if contrast else LINE
     muted = TEXT if contrast else MUTED
     return f"""
@@ -83,7 +84,21 @@ def panel_style(contrast=False):
     QPushButton:focus, QPushButton#primary:focus, QPushButton#refresh:focus,
     QComboBox:focus, QLineEdit:focus, QSpinBox:focus,
     QDoubleSpinBox:focus {{border:1px solid {SOFT};}}
-    QCheckBox:focus {{outline:1px solid {SOFT};}}
+    QCheckBox {{spacing:7px;}}
+    QCheckBox::indicator {{width:15px; height:15px; background:{ABYSS};
+        border:1px solid {EDGE}; border-radius:4px;}}
+    QCheckBox::indicator:checked {{background:{GLOW}; border-color:{GLOW};
+        image:url("{icons}/check.svg");}}
+    QCheckBox::indicator:disabled {{border-color:{LINE}; background:{LOW};}}
+    QCheckBox::indicator:checked:disabled {{background:{BRIGHT};}}
+    QCheckBox::indicator:focus, QCheckBox::indicator:hover {{border-color:{TEXT};}}
+    QComboBox::drop-down {{width:28px; border:0;}}
+    QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+        image:url("{icons}/down.svg"); width:12px; height:7px;}}
+    QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+        image:url("{icons}/up.svg"); width:12px; height:7px;}}
+    QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button,
+    QDoubleSpinBox::down-button {{width:26px; border:0;}}
     QMenu::item {{padding:8px 22px;}}
     QMenu::separator {{height:1px; background:{border}; margin:5px 10px;}}
     QMenu::item:disabled {{color:{muted};}}
