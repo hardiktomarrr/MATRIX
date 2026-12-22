@@ -119,6 +119,7 @@ class LocalRecognition:
         config.silero_vad.max_speech_duration = 18
         self.vad = so.VoiceActivityDetector(config, buffer_size_in_seconds=25)
         self.kws = None
+        self.wake_stream = None
 
     def start_wake(self, *, interrupt=False):
         if self.kws is None:
@@ -165,6 +166,10 @@ class LocalRecognition:
 
     def reset(self):
         self.vad.reset()
+
+    def discard(self):
+        self.vad.reset()
+        self.wake_stream = None
 
     def activity(self, samples):
         self.vad.accept_waveform(samples)

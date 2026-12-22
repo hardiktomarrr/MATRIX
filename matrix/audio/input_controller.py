@@ -155,7 +155,8 @@ class InputController:
                     self.cv.wait()
                     continue
                 if not self.requested and not self.follow and mode != InputMode.WAKE:
-                    self._publish(MicState.READY)
+                    if self.view.state != MicState.READY or self.view.profile != self.profile:
+                        self._publish(MicState.READY)
                     self.cv.wait()
                     continue
                 revision = self.revision
@@ -168,7 +169,10 @@ class InputController:
             try:
                 if self.busy():
                     if allow_interrupt and models:
-                        self._interrupt_cycle(models, revision)
+                        try:
+                            self._interrupt_cycle(models, revision)
+                        finally:
+                            models.discard()
                     else:
                         self._publish(MicState.WAITING)
                     self._wait_idle(revision)
@@ -183,7 +187,10 @@ class InputController:
                     continue
                 if not requested and not follow:
                     models.start_wake()
-                text = self._cycle(models, revision, requested, held, follow)
+                try:
+                    text = self._cycle(models, revision, requested, held, follow)
+                finally:
+                    models.discard()
                 self._complete(revision, text, follow)
             except Exception as error:
                 notice = (
@@ -282,6 +289,7 @@ class InputController:
                 return text[match.end() :].strip()
             # Wake-only or uncertain prefix: wait for a fresh command and never submit the wake.
             if self._current(revision) and not self.busy():
+                models.discard()
                 return self._cycle(models, revision, True, False, False)
             return ""
         return text

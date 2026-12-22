@@ -60,6 +60,9 @@ class Models:
     def reset(self):
         pass
 
+    def discard(self):
+        pass
+
     def activity(self, samples):
         return bool(samples[0]), [samples] if samples[0] == 2 else []
 

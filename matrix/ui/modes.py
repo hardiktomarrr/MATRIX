@@ -185,7 +185,12 @@ class ModeManager(QObject):
             elif view.operation == "chat" and view.status == Status.BLOCKED:
                 interaction.state = State.BLOCKED
         if self.assistant.voice:
-            interaction.speech_status = "Speech on" if self.speech.profile.enabled else "Speech off"
+            if self.speech.profile.enabled:
+                interaction.speech_status = "Speech on"
+            elif self.mic.profile.mode != InputMode.OFF:
+                interaction.speech_status = "Voice replies on"
+            else:
+                interaction.speech_status = "Speech off"
             if self.speech.playing:
                 interaction.state = State.SPEAKING
                 interaction.speech_status = "Speaking"
