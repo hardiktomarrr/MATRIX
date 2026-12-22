@@ -109,12 +109,34 @@ class Request:
     media: tuple[()] = ()
     retries: int = 2
     allow_fallback: bool = True
+    context: tuple[str, str] | None = field(default=None, repr=False)
 
     def __post_init__(self):
         if self.classification != "text" or self.media or not 0 <= self.retries <= 2:
             raise ValueError
         if not self.prompt.strip() or len(self.prompt) > 8192:
             raise ValueError
+        if self.context is not None and (
+            type(self.context) is not tuple
+            or len(self.context) != 2
+            or any(
+                not isinstance(t, str) or not t.strip() or len(t) > 2048 or SECRET_PATTERN.search(t)
+                for t in self.context
+            )
+        ):
+            raise ValueError
+
+    def messages(self):
+        messages = []
+        if self.context:
+            messages.extend(
+                (
+                    {"role": "user", "content": self.context[0]},
+                    {"role": "assistant", "content": self.context[1]},
+                )
+            )
+        messages.append({"role": "user", "content": self.prompt})
+        return messages
 
 
 class ChatAdapter(Protocol):

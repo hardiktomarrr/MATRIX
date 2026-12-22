@@ -8,7 +8,7 @@ class OpenAICompatible:
         payload = {
             "model": request.options.model,
             "stream": True,
-            "messages": [{"role": "user", "content": request.prompt}],
+            "messages": request.messages(),
         }
         async with client.stream(
             "POST", url, headers={"Authorization": f"Bearer {key}"}, json=payload

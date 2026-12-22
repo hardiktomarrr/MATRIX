@@ -26,7 +26,7 @@ class Registry:
                 raise Failure(Status.MISSING)
             if not cloud or not options.acknowledged or not options.text:
                 raise Failure(Status.BLOCKED)
-            if key in request.prompt:
+            if key in request.prompt or any(key in text for text in request.context or ()):
                 raise Failure(Status.INVALID)
         else:
             key = None

@@ -35,6 +35,7 @@ class VoiceController:
         self.warning = ""
         self.cv = Condition()
         self.turn = None
+        self.playing_chunk = False
         self.requests = deque()
         self.audio = deque()
         self.threads = (
@@ -58,15 +59,23 @@ class VoiceController:
                 self._publish(VoiceEvent.IDLE)
                 self.cv.notify_all()
 
-    def begin(self, *, preview=False):
+    def begin(self, *, preview=False, force=False):
         with self.cv:
             if self.turn:
                 self._cancel()
                 self._publish(VoiceEvent.INTERRUPTED)
-            if self.ready and not self.closing and (preview or self.profile.enabled):
+            if self.ready and not self.closing and (preview or force or self.profile.enabled):
                 self.turn = Turn(self.profile)
                 self._publish(VoiceEvent.PREPARING if preview else VoiceEvent.THINKING)
             return self.turn
+
+    def occupied(self):
+        with self.cv:
+            return self.turn is not None or self.playing_chunk
+
+    def speak_notice(self, text):
+        turn = self.begin(force=True)
+        self.feed(turn, text, final=True)
 
     def preview(self):
         turn = self.begin(preview=True)
@@ -218,6 +227,7 @@ class VoiceController:
                     notice = "Long reply shortened for speech." if turn.shortened else ""
                     self._publish(VoiceEvent.ENDED, notice=notice)
                     continue
+                self.playing_chunk = True
             try:
                 self.player(chunk, turn.cancelled, turn.paused, lambda x, t=turn: self._level(t, x))
                 self._level(turn, 0.0)
@@ -227,3 +237,6 @@ class VoiceController:
                     if self.turn is turn:
                         self._cancel()
                         self._publish(VoiceEvent.ERROR, notice="Check the audio output and retry.")
+            finally:
+                with self.cv:
+                    self.playing_chunk = False

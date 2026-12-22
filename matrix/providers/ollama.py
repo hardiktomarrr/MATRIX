@@ -28,7 +28,7 @@ class Ollama:
         payload = {
             "model": model,
             "stream": True,
-            "messages": [{"role": "user", "content": request.prompt}],
+            "messages": request.messages(),
         }
         async with client.stream("POST", LOCAL + "/api/chat", json=payload) as response:
             async for packet in packets(response, ndjson=True):

@@ -229,3 +229,43 @@ def test_complete_request_deadline():
     with pytest.raises(Failure) as caught:
         collect(slow, Request(replace(options(), timeout=3), "test"), secrets.token_urlsafe())
     assert caught.value.status == Status.OFFLINE
+
+
+@pytest.mark.parametrize("provider", list(Provider))
+def test_voice_followup_uses_chat_roles_and_no_audio(provider):
+    request = Request(options(provider), "Then what?", context=("Prior question", "Prior reply"))
+    key = secrets.token_urlsafe()
+
+    def handler(r):
+        if r.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "test:latest"}]})
+        if r.url.path == "/api/show":
+            return httpx.Response(200, json={"details": {"family": "test"}})
+        body = json.loads(r.content)
+        if provider == Provider.GEMINI:
+            assert body["contents"] == [
+                {"role": "user", "parts": [{"text": "Prior question"}]},
+                {"role": "model", "parts": [{"text": "Prior reply"}]},
+                {"role": "user", "parts": [{"text": "Then what?"}]},
+            ]
+            return httpx.Response(200, content=event("OK", True))
+        assert body["messages"] == [
+            {"role": "user", "content": "Prior question"},
+            {"role": "assistant", "content": "Prior reply"},
+            {"role": "user", "content": "Then what?"},
+        ]
+        if provider == Provider.OLLAMA:
+            return httpx.Response(200, content=b'{"message":{"content":"OK"},"done":true}\n')
+        return httpx.Response(
+            200,
+            content=b'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\n',
+        )
+
+    assert "".join(collect(handler, request, key)) == "OK"
+
+
+def test_voice_context_rejects_credentials_and_oversized_values():
+    with pytest.raises(ValueError):
+        Request(options(), "Hello", context=("Bearer secret", "reply"))
+    with pytest.raises(ValueError):
+        Request(options(), "Hello", context=("a" * 2049, "reply"))

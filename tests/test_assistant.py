@@ -253,3 +253,43 @@ def test_speech_receives_only_new_chat_text_and_aborts_failed_stream(tmp_path):
         assert calls[-3:] == ["begin", "First. ", "stop"]
 
     asyncio.run(run())
+
+
+def test_spoken_followup_uses_one_ephemeral_exchange(tmp_path):
+    from matrix.providers.base import Provider
+    from matrix.providers.profile import Connection, Profile
+
+    requests, spoken = [], []
+
+    class Stream:
+        async def stream(self, request, key, **kwargs):
+            requests.append(request)
+            yield "A real test stream."
+
+    class Voice:
+        def begin(self, *, force=False):
+            spoken.append(force)
+            return object()
+
+        def feed(self, *args, **kwargs):
+            pass
+
+        def stop(self, *args):
+            pass
+
+    ai = Assistant(EventBus(lambda: None), tmp_path / "profile", registry=Stream(), voice=Voice())
+    ai.publish(profile=Profile().update(Connection(Options.default(Provider.OLLAMA))))
+
+    async def run():
+        await ai._chat("First voice question", spoken=True)
+        await ai._chat("And the second?", spoken=True, follow=True)
+        await ai._chat("Separate typed request")
+        await ai._chat("Fresh voice question", spoken=True)
+        assert requests[0].context is None
+        assert requests[1].context == ("First voice question", "A real test stream.")
+        assert requests[2].context is None
+        assert requests[3].context is None
+        assert spoken == [True, True, False, True]
+        assert "First voice question" not in ai.path.read_text()
+
+    asyncio.run(run())
