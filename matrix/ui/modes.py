@@ -5,6 +5,7 @@ from dataclasses import replace
 from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
+from matrix.audio.events import VoiceChanged, VoiceEvent
 from matrix.core.appearance import Mode
 from matrix.core.events import AssistantChanged
 from matrix.core.session import State
@@ -29,6 +30,9 @@ class ModeManager(QObject):
         self.weather = Weather()
         self.assistant = assistant
         self.ai = AssistantChanged()
+        self.speech = VoiceChanged()
+        bridge.voice_changed.connect(self.voice_update)
+        bridge.audio_level.connect(self.audio_level)
         self.weather_active = False
         self.settings = Settings(self.actions, self.weather, assistant)
         bridge.assistant_changed.connect(self.assistant_update)
@@ -69,7 +73,7 @@ class ModeManager(QObject):
         self.full.apply(prefs)
         self.show_mode()
         self.register()
-        if self.ai.operation:
+        if self.ai.operation or self.assistant.voice:
             self.render_ai()
         if not writable:
             self.unsaved()
@@ -84,6 +88,21 @@ class ModeManager(QObject):
         else:
             self.full.canvas.message.setText("AI busy or unavailable. Check Settings.")
             self.orb.details.setText("AI busy or unavailable. Check Settings.")
+
+    def voice_update(self, event):
+        self.speech = event
+        self.settings.voice.reflect(event)
+        self.session.interaction.audio_level = 0.0
+        if self.full:
+            self.render_ai()
+
+    def audio_level(self, event):
+        if self.full and self.speech.playing:
+            turn = self.session.interaction
+            turn.audio_level = event.level
+            self.orb.core.motion.target(turn.state, self.prefs.reduced_motion, event.level)
+            if not self.prefs.reduced_motion:
+                self.orb.refresh_level()
 
     def assistant_update(self, view):
         self.ai = view
@@ -119,6 +138,17 @@ class ModeManager(QObject):
                 interaction.state = State.ERROR
             elif view.operation == "chat" and view.status == Status.BLOCKED:
                 interaction.state = State.BLOCKED
+        if self.assistant.voice:
+            interaction.speech_status = "Speech on" if self.speech.profile.enabled else "Speech off"
+            if self.speech.playing:
+                interaction.state = State.SPEAKING
+                interaction.task = "Speaking locally"
+            elif self.speech.kind == VoiceEvent.PAUSED:
+                interaction.task = "Speech paused"
+            elif self.speech.kind == VoiceEvent.PREPARING:
+                interaction.task = "Preparing local speech…"
+            elif self.speech.notice and not view.busy:
+                interaction.task = self.speech.notice
         if view.operation != "chat" or not interaction.preview:
             interaction.preview = view.notice or ("Working…" if view.busy else "")
         if view.operation == "chat" and view.local and view.answer:
@@ -247,6 +277,8 @@ class ModeManager(QObject):
             self.settings.clear_weather()
         if self.ai.busy:
             self.assistant.interrupt()
+        elif self.assistant.voice and self.assistant.voice.stop():
+            return
         elif self.orb.expanded:
             self.orb.toggle()
 

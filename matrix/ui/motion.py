@@ -21,7 +21,7 @@ MOTION = {
     State.IDLE: Profile(BRIGHT, 3.8, 6.5, 0.035, 0.12, 0.0),
     State.LISTENING: Profile(GLOW, 8, 3.0, 0.055, 0.46, -0.32),
     State.THINKING: Profile(SOFT, 21, 3.8, 0.046, 0.73, -0.78),
-    State.SPEAKING: Profile(TEXT, 12, 3.1, 0.076, 0.55, 0.35),
+    State.SPEAKING: Profile(TEXT, 12, 3.1, 0.0, 0.44, 0.18),
     State.EXECUTING: Profile(GLOW, 17, 2.6, 0.055, 0.64, 0.64),
     State.BLOCKED: Profile(AMBER, 2, 7, 0.014, 0.16, -0.64),
     State.ERROR: Profile(ERROR, 1, 5, 0.021, 0.23, -0.38),
@@ -50,6 +50,7 @@ class Motion:
         self.depth = profile.depth
         self.energy = profile.energy
         self.spread = profile.spread
+        self.speaking = float(self.state == State.SPEAKING)
         self.processing = float(self.state == State.EXECUTING)
         self.blocked = float(self.state == State.BLOCKED)
         self.error = float(self.state == State.ERROR)
@@ -80,14 +81,17 @@ class Motion:
         self.period = approach(self.period, p.breath, dt, ease)
         self.depth = approach(self.depth, p.depth, dt, ease)
         self.spread = approach(self.spread, p.spread, dt, ease)
+        self.speaking = approach(self.speaking, self.state == State.SPEAKING, dt, ease)
         self.processing = approach(self.processing, self.state == State.EXECUTING, dt, ease)
         self.blocked = approach(self.blocked, self.state == State.BLOCKED, dt, ease)
         self.error = approach(self.error, self.state == State.ERROR, dt, ease)
-        self.phase += dt * tau / self.period * (1 + 0.09 * sin(self.flow * 0.76))
-        self.flow += dt * (0.33 + 0.73 * self.energy + 0.48 * self.level)
+        # Fade out autonomous motion. During speech only PCM drives movement.
+        activity = 1 - self.speaking
+        self.phase += dt * activity * tau / self.period * (1 + 0.09 * sin(self.flow * 0.76))
+        self.flow += dt * (activity * (0.33 + 0.73 * self.energy) + 1.4 * self.level)
         for i, factor in enumerate((1.0, -1.43, 1.91)):
             variation = 1 + 0.11 * sin(self.phase * 0.65 + 2.1 * i)
-            speed = (self.speed + 16 * self.level) * factor * variation
+            speed = (self.speed * activity + 35 * self.level) * factor * variation
             self.angles[i] = (self.angles[i] + dt * speed) % 360
 
     @property
@@ -109,7 +113,7 @@ class Motion:
 
     @property
     def radii(self):
-        wave = (1.0 + self.energy * 3.5) * self.pulse
+        wave = (1.0 + self.energy * 3.5) * self.pulse * (1 - self.speaking)
         gap = self.spread + 0.82 * self.level
         return (
             220 + gap * 12 + wave,

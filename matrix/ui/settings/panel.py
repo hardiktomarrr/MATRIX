@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
 from matrix.core.appearance import SHORTCUTS, Mode
 from matrix.providers.base import Provider
 from matrix.ui.settings.provider import ProviderPanel
+from matrix.ui.settings.voice import VoicePanel
 from matrix.ui.theme import panel_style
 
 
@@ -114,8 +115,9 @@ class Settings(QDialog):
         privacy.addStretch()
         self.ai = ProviderPanel(assistant)
         self.tabs.addTab(self.ai, "AI Provider")
+        self.voice = VoicePanel(assistant.voice)
+        self.tabs.addTab(self.voice, "Voice")
         for name, message in [
-            ("Voice", "Microphone off. Voice activation and speech are unavailable."),
             ("Memory", "Memory is off. No transcript or activity history is saved."),
             ("Routines", "Routine authoring and execution are unavailable."),
         ]:
@@ -210,6 +212,16 @@ class Settings(QDialog):
         self.consent.setChecked(False)
         for field in (self.latitude, self.longitude):
             field.setValue(field.minimum())
+
+    def keyPressEvent(self, event):
+        if (
+            event.key() == Qt.Key.Key_Escape
+            and self.assistant.voice
+            and self.assistant.voice.stop()
+        ):
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def reject(self):
         self._reset()

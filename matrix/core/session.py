@@ -30,6 +30,7 @@ class Interaction:
     notice: str = ""
     busy: bool = False
     audio_level: float = 0.0
+    speech_status: str = "Voice unavailable"
 
 
 @dataclass(frozen=True, slots=True)

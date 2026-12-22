@@ -1,10 +1,13 @@
 from PyQt6.QtCore import QObject, Qt, pyqtSignal, pyqtSlot
 
+from matrix.audio.events import AudioLevel, VoiceChanged
 from matrix.core.events import AssistantChanged, EventBus, HealthChanged, SessionStateChanged
 
 
 class Bridge(QObject):
     _ready = pyqtSignal()
+    voice_changed = pyqtSignal(VoiceChanged)
+    audio_level = pyqtSignal(AudioLevel)
     assistant_changed = pyqtSignal(AssistantChanged)
     health_changed = pyqtSignal(HealthChanged)
     state_changed = pyqtSignal(SessionStateChanged)
@@ -17,7 +20,11 @@ class Bridge(QObject):
     @pyqtSlot()
     def _deliver(self) -> None:
         for event in self.events.drain():
-            if isinstance(event, HealthChanged):
+            if isinstance(event, VoiceChanged):
+                self.voice_changed.emit(event)
+            elif isinstance(event, AudioLevel):
+                self.audio_level.emit(event)
+            elif isinstance(event, HealthChanged):
                 self.health_changed.emit(event)
             elif isinstance(event, AssistantChanged):
                 self.assistant_changed.emit(event)

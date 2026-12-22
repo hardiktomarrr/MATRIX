@@ -186,15 +186,20 @@ class Orb(QWidget):
     def refresh(self):
         state = self.session.interaction
         self.core.display(state.state, self.prefs.reduced_motion, state.audio_level)
+        self.refresh_level()
+        self.details.setText(
+            "Microphone off · " + state.speech_status + (" · " + state.task if state.task else "")
+        )
+        self.console.display(state.transcript)
+        self.composer.send.setEnabled(not state.busy)
+        self.update()
+
+    def refresh_level(self):
+        state = self.session.interaction
         if state.state in AUDIO_STATES and not self.prefs.reduced_motion:
             self.waveform.append(self.core.motion.input_level)
         else:
             self.waveform.clear()
-        self.details.setText(
-            "Microphone off · Voice unavailable" + (" · " + state.task if state.task else "")
-        )
-        self.console.display(state.transcript)
-        self.composer.send.setEnabled(not state.busy)
         self.update()
 
     def toggle(self):

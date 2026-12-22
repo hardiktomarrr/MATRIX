@@ -215,3 +215,41 @@ def test_rejected_first_test_is_visible_but_not_saved(tmp_path):
         assert marker not in ai.path.read_text()
 
     asyncio.run(run())
+
+
+def test_speech_receives_only_new_chat_text_and_aborts_failed_stream(tmp_path):
+    from matrix.providers.base import Failure, Request
+
+    calls = []
+
+    class Voice:
+        def begin(self):
+            calls.append("begin")
+            return object()
+
+        def feed(self, turn, text, *, final=False):
+            calls.append("end" if final else text)
+
+        def stop(self, turn=None):
+            calls.append("stop")
+
+    class Stream:
+        async def stream(self, request, key, **kwargs):
+            yield "First. "
+            if request.prompt == "fail":
+                raise Failure(Status.OFFLINE)
+            yield "Second."
+
+    ai = Assistant(EventBus(lambda: None), tmp_path / "profile", registry=Stream(), voice=Voice())
+    opt = Options.default(Provider.OLLAMA)
+
+    async def run():
+        await ai._stream(Request(opt, "Test"), None, test=True)
+        assert not calls
+        await ai._stream(Request(opt, "Private prompt"), None)
+        assert calls == ["begin", "First. ", "Second.", "end"]
+        with pytest.raises(Failure):
+            await ai._stream(Request(opt, "fail"), None)
+        assert calls[-3:] == ["begin", "First. ", "stop"]
+
+    asyncio.run(run())

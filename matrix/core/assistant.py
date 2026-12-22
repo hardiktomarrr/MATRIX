@@ -25,11 +25,12 @@ MESSAGES = {
 
 
 class Assistant:
-    def __init__(self, bus: EventBus, path: Path, *, registry=None, vault=access):
+    def __init__(self, bus: EventBus, path: Path, *, registry=None, vault=access, voice=None):
         self.bus = bus
         self.path = path
         self.registry = registry or Registry()
         self.vault = vault
+        self.voice = voice
         self.view = AssistantChanged()
         self._lock = Lock()
         self._loop = None
@@ -74,6 +75,8 @@ class Assistant:
         self._task = asyncio.create_task(self._execute(*args))
 
     def interrupt(self, *, disable=False):
+        if self.voice:
+            self.voice.stop()
         with self._lock:
             if self._loop is None or self._read_only:
                 return
@@ -241,6 +244,7 @@ class Assistant:
                 raise Failure(Status.MISSING)
             if not (self.view.profile.cloud and opt.acknowledged and opt.text):
                 raise Failure(Status.BLOCKED)
+        turn = self.voice.begin() if self.voice and not test else None
         self._network = True
         self.publish(cloud_active=not opt.local)
         start = self.view.transcript
@@ -252,16 +256,25 @@ class Assistant:
                     raise asyncio.CancelledError
                 if not test:
                     answer += part
+                    if turn:
+                        self.voice.feed(turn, part)
                     if monotonic() - last > 0.04:
                         self.publish(answer=answer, transcript=start + answer)
                         last = monotonic()
             if not test:
                 self.publish(answer=answer, transcript=start + answer)
+                if turn:
+                    self.voice.feed(turn, "", final=True)
+                    turn = None
         finally:
+            if turn:
+                self.voice.stop(turn)
             self._network = False
             self.publish(cloud_active=False)
 
     async def _chat(self, prompt):
+        if self.voice:
+            self.voice.stop()
         profile = self.view.profile
         conn = profile.get()
         opt = conn.options

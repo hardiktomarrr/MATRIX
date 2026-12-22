@@ -79,3 +79,21 @@ def test_orbits_stay_ordered_and_inside_canvas():
             outer, middle, inner = m.radii
             assert 245 > outer > middle + 14 > inner + 30 > 155
             assert 0.85 < m.scale < 1.25
+
+
+def test_no_synthetic_pulse_or_rotation_in_silent_speech():
+    motion = Motion()
+    motion.target(State.SPEAKING, False, 0)
+    run(motion, 9)
+    quiet = (motion.scale, motion.light, motion.flow, *motion.angles, *motion.radii)
+    run(motion, 3)
+    assert (
+        motion.scale,
+        motion.light,
+        motion.flow,
+        *motion.angles,
+        *motion.radii,
+    ) == pytest.approx(quiet, abs=0.00001)
+    motion.target(State.SPEAKING, False, 0.55)
+    run(motion, 0.1)
+    assert motion.scale > quiet[0] and motion.flow > quiet[2]

@@ -193,3 +193,48 @@ def test_connection_test_and_privacy_blocked_are_distinct(manager):
     assert not manager.session.interaction.cloud
     manager.assistant_update(AssistantChanged(operation="chat", busy=True, local=True))
     assert manager.orb.core.state == State.THINKING
+
+
+def test_voice_settings_and_amplitude_survive_switch(qtbot, tmp_path):
+    from matrix.audio.controller import VoiceController
+    from matrix.audio.events import AudioLevel, VoiceChanged, VoiceEvent
+
+    session = Session(Capabilities(DesktopSession.UNKNOWN))
+    bridge = Bridge()
+    voice = VoiceController(bridge.events, tmp_path / "voice.json")
+    ai = Assistant(bridge.events, tmp_path / "ai.json", voice=voice)
+    manager = ModeManager(session, DesktopWorker(tmp_path / "ui.json"), bridge, ai)
+    manager.start(Appearance(), {}, True)
+    for w in (manager.orb, manager.full, manager.settings, manager.health):
+        qtbot.addWidget(w)
+    voice.start()
+    try:
+        manager.open_settings("Voice")
+        panel = manager.settings.voice
+        qtbot.waitUntil(panel.isEnabled)
+        assert not panel.enabled.isChecked()
+        panel.enabled.click()
+        qtbot.waitUntil(lambda: voice.profile.enabled)
+        panel.engine.setCurrentIndex(1)
+        qtbot.waitUntil(panel.speaker.isEnabled)
+        assert voice.profile.engine == "kokoro"
+        manager.settings.reject()
+        bridge.events.publish(VoiceChanged(VoiceEvent.STARTED, voice.profile))
+        bridge.events.publish(AudioLevel(0.74))
+        qtbot.waitUntil(lambda: session.interaction.audio_level == 0.74)
+        assert manager.orb.waveform[-1] == 0.74
+        manager.switch()
+        assert manager.full.canvas.core.motion.input_level == 0.74
+        manager.assistant_update(AssistantChanged(operation="chat", answer="Reply", busy=True))
+        assert session.interaction.state == State.SPEAKING
+        bridge.events.publish(VoiceChanged(VoiceEvent.PAUSED, voice.profile))
+        qtbot.waitUntil(lambda: session.interaction.state == State.EXECUTING)
+        assert panel.pause.text() == "Resume" and session.interaction.audio_level == 0
+        bridge.events.publish(VoiceChanged(VoiceEvent.ENDED, voice.profile))
+        manager.assistant_update(AssistantChanged(operation="chat", answer="Reply"))
+        qtbot.waitUntil(lambda: session.interaction.state == State.IDLE)
+    finally:
+        voice.close()
+        assert voice.join()
+        manager.shutdown()
+        manager.deleteLater()

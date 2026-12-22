@@ -22,8 +22,9 @@ class Orchestrator:
         logger: logging.LoggerAdapter,
         *,
         deadline: float = 3.0,
+        voice=None,
     ):
-        self.assistant = Assistant(bus, path.with_name("primary-ai.json"))
+        self.assistant = Assistant(bus, path.with_name("primary-ai.json"), voice=voice)
         self.session = session
         self._bus = bus
         self._path = path
