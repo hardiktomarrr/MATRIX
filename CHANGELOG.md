@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0 · Offline voice conversation · 2026-12-22
+
+- Added opt-in wake word, manual and push-to-talk microphone activation.
+- Added local Zipformer keyword detection, Silero VAD and Whisper English recognition.
+- Connected recognized requests and bounded spoken follow-ups to the existing provider.
+- Synchronized microphone state and real input levels across both desktop modes.
+- Added echo-aware microphone gating, spoken interruption and local mode commands.
+
 ## 0.1.0 · Local neural voice · 2026-12-22
 
 - Added offline Piper, Kokoro and LuxTTS CPU speech generation and voice settings.

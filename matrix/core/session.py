@@ -31,6 +31,10 @@ class Interaction:
     busy: bool = False
     audio_level: float = 0.0
     speech_status: str = "Voice unavailable"
+    mic_status: str = "off"
+    mic_enabled: bool = False
+    mic_active: bool = False
+    mic_ptt: bool = False
 
 
 @dataclass(frozen=True, slots=True)

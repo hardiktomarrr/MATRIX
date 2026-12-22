@@ -100,7 +100,7 @@ class Orb(QWidget):
         layout.addWidget(self.details)
         self.console = Transcript()
         layout.addWidget(self.console, 1)
-        self.composer = Composer()
+        self.composer = Composer(actions=actions)
         layout.addWidget(self.composer)
         self.connection = QPushButton("AI settings")
         self.connection.clicked.connect(lambda: actions.settings.emit("AI Provider"))
@@ -128,8 +128,8 @@ class Orb(QWidget):
         self.notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.menu = QMenu(self)
         self.menu.addAction("Switch to Full Interface", actions.switch.emit)
-        mute = self.menu.addAction("Mute microphone · Already off")
-        mute.setEnabled(False)
+        self.mute = self.menu.addAction("Mute microphone · Already off", actions.mute.emit)
+        self.mute.setEnabled(False)
         self.menu.addAction("Privacy", lambda: actions.settings.emit("Privacy"))
         self.menu.addAction("Settings", lambda: actions.settings.emit("Interface"))
         self.menu.addSeparator()
@@ -188,10 +188,19 @@ class Orb(QWidget):
         self.core.display(state.state, self.prefs.reduced_motion, state.audio_level)
         self.refresh_level()
         self.details.setText(
-            "Microphone off · " + state.speech_status + (" · " + state.task if state.task else "")
+            "Microphone "
+            + state.mic_status
+            + " · "
+            + state.speech_status
+            + (" · " + state.task if state.task else "")
         )
         self.console.display(state.transcript)
         self.composer.send.setEnabled(not state.busy)
+        self.composer.microphone_state(state)
+        self.mute.setEnabled(state.mic_enabled)
+        self.mute.setText(
+            "Mute microphone" if state.mic_enabled else "Mute microphone · Already off"
+        )
         self.update()
 
     def refresh_level(self):
@@ -298,7 +307,10 @@ class Orb(QWidget):
         p.drawLine(234, 113, 415, 113)
         p.setFont(font(12))
         p.setPen(QColor(TEXT if self.prefs.high_contrast else MUTED))
-        p.drawText(234, 133, "Mic off   ·   Cam off   ·   Screen off")
+        if interaction.mic_active:
+            p.setPen(QColor(GLOW))
+        p.drawText(234, 133, f"Mic {interaction.mic_status}   ·   Cam off   ·   Screen off")
+        p.setPen(QColor(TEXT if self.prefs.high_contrast else MUTED))
         if interaction.cloud:
             p.setPen(QColor(GLOW))
         p.drawText(

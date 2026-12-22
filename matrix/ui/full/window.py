@@ -262,7 +262,7 @@ class Dashboard(QWidget):
         self.weather(None)
         self.provider = self.label(1126, 400, 318, 24, size=13, color=BRIGHT, family=MONO)
         self.assistant_status = self.label(1126, 428, 318, 34, size=15)
-        self.composer = Composer(self)
+        self.composer = Composer(self, actions=self.actions)
         self.composer.setGeometry(1126, 472, 318, 44)
         self.console_button = self.button(
             1116, 526, 108, 39, "history", "Transcript", self.toggle_console
@@ -360,6 +360,7 @@ class Dashboard(QWidget):
             self.provider.setStyleSheet(style)
         self.console.display(turn.transcript)
         self.composer.send.setEnabled(not turn.busy)
+        self.composer.microphone_state(turn)
         summary = turn.preview or turn.notice or "No AI provider connected"
         if summary.startswith("No AI provider connected") and not turn.transcript:
             summary = "No provider connected. Open AI settings."
@@ -376,7 +377,7 @@ class Dashboard(QWidget):
         )
         cloud = "on" if turn.cloud else "off"
         self.indicators.setText(
-            f"Mic off    ·    Camera off    ·    Screen off    ·    Cloud {cloud}"
+            f"Mic {turn.mic_status}    ·    Camera off    ·    Screen off    ·    Cloud {cloud}"
             "    ·    Memory off"
         )
 

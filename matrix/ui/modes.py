@@ -6,6 +6,7 @@ from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from matrix.audio.events import VoiceChanged, VoiceEvent
+from matrix.audio.input_events import InputMode, MicChanged, MicState
 from matrix.core.appearance import Mode
 from matrix.core.events import AssistantChanged
 from matrix.core.session import State
@@ -23,18 +24,23 @@ class ModeManager(QObject):
     hotkey_result = pyqtSignal(str, str)
     hotkey_pressed = pyqtSignal(str)
 
-    def __init__(self, session, desktop, bridge, assistant):
+    def __init__(self, session, desktop, bridge, assistant, *, microphone=None):
         super().__init__()
         self.session, self.desktop = session, desktop
         self.actions = Actions()
         self.weather = Weather()
         self.assistant = assistant
+        self.microphone = microphone
+        self.mic = MicChanged()
         self.ai = AssistantChanged()
         self.speech = VoiceChanged()
         bridge.voice_changed.connect(self.voice_update)
         bridge.audio_level.connect(self.audio_level)
+        bridge.mic_changed.connect(self.mic_update)
+        bridge.mic_level.connect(self.mic_level)
+        bridge.voice_mode_requested.connect(self.voice_switch, Qt.ConnectionType.QueuedConnection)
         self.weather_active = False
-        self.settings = Settings(self.actions, self.weather, assistant)
+        self.settings = Settings(self.actions, self.weather, assistant, microphone)
         bridge.assistant_changed.connect(self.assistant_update)
         self.health = HealthOverlay(session)
         self.orb = Orb(session, self.actions)
@@ -46,6 +52,9 @@ class ModeManager(QObject):
         self.actions.health.connect(self.inspect)
         self.actions.switch.connect(self.switch)
         self.actions.stop.connect(self.stop)
+        self.actions.talk_pressed.connect(self.talk)
+        self.actions.talk_released.connect(self.release_talk)
+        self.actions.mute.connect(self.mute)
         self.actions.settings.connect(self.open_settings)
         self.settings.applied.connect(self.configure)
         self.orb.positioned.connect(self.moved)
@@ -73,7 +82,7 @@ class ModeManager(QObject):
         self.full.apply(prefs)
         self.show_mode()
         self.register()
-        if self.ai.operation or self.assistant.voice:
+        if self.ai.operation or self.assistant.voice or self.microphone:
             self.render_ai()
         if not writable:
             self.unsaved()
@@ -82,12 +91,49 @@ class ModeManager(QObject):
         text = composer.input.text().strip()
         if not text or self.ai.busy:
             return
+        if self.microphone:
+            self.microphone.stop()
         if self.assistant.submit("chat", prompt=text):
             composer.input.clear()
             self.full.canvas.show_console()
         else:
             self.full.canvas.message.setText("AI busy or unavailable. Check Settings.")
             self.orb.details.setText("AI busy or unavailable. Check Settings.")
+
+    def voice_switch(self, mode):
+        if self.full and self.prefs.mode != mode:
+            self.switch()
+
+    def talk(self):
+        if not self.microphone or self.mic.profile.mode == InputMode.OFF:
+            self.open_settings("Microphone")
+            return
+        self.microphone.press()
+
+    def release_talk(self):
+        if self.microphone:
+            self.microphone.release()
+
+    def mute(self):
+        if self.microphone:
+            self.microphone.configure(replace(self.mic.profile, mode=InputMode.OFF))
+
+    def mic_update(self, event):
+        self.mic = event
+        self.settings.mic.reflect(event)
+        if not self.speech.playing:
+            self.session.interaction.audio_level = 0.0
+        if self.full:
+            self.render_ai()
+
+    def mic_level(self, event):
+        if self.full and self.mic.active and self.mic.state == MicState.LISTENING:
+            turn = self.session.interaction
+            if turn.state == State.LISTENING:
+                turn.audio_level = event.level
+                self.orb.core.motion.target(turn.state, self.prefs.reduced_motion, event.level)
+                if not self.prefs.reduced_motion:
+                    self.orb.refresh_level()
 
     def voice_update(self, event):
         self.speech = event
@@ -142,6 +188,7 @@ class ModeManager(QObject):
             interaction.speech_status = "Speech on" if self.speech.profile.enabled else "Speech off"
             if self.speech.playing:
                 interaction.state = State.SPEAKING
+                interaction.speech_status = "Speaking"
                 interaction.task = "Speaking locally"
             elif self.speech.kind == VoiceEvent.PAUSED:
                 interaction.task = "Speech paused"
@@ -149,6 +196,30 @@ class ModeManager(QObject):
                 interaction.task = "Preparing local speech…"
             elif self.speech.notice and not view.busy:
                 interaction.task = self.speech.notice
+        if self.microphone:
+            interaction.mic_enabled = self.mic.profile.mode != InputMode.OFF
+            interaction.mic_ptt = self.mic.profile.mode == InputMode.PTT
+            interaction.mic_active = self.mic.active
+            interaction.mic_status = (
+                "on"
+                if self.mic.active
+                else "ready"
+                if interaction.mic_enabled and self.mic.state != MicState.ERROR
+                else "off"
+            )
+            if not view.busy and not self.speech.playing:
+                if self.mic.state == MicState.LISTENING and self.mic.active:
+                    interaction.state = State.LISTENING
+                    interaction.task = "Listening locally…"
+                elif self.mic.state == MicState.DECODING:
+                    interaction.state = State.THINKING
+                    interaction.task = "Recognising speech locally…"
+                elif self.mic.state == MicState.WAKE:
+                    interaction.task = "Say Hey MATRIX"
+                elif self.mic.state in (MicState.LOADING, MicState.ERROR):
+                    interaction.task = self.mic.notice or "Preparing local microphone…"
+                elif self.mic.notice:
+                    interaction.task = self.mic.notice
         if view.operation != "chat" or not interaction.preview:
             interaction.preview = view.notice or ("Working…" if view.busy else "")
         if view.operation == "chat" and view.local and view.answer:
@@ -159,6 +230,10 @@ class ModeManager(QObject):
                 if view.status == Status.MISSING
                 else view.profile.active.value + " · " + view.status.value
             )
+        if self.mic.state == MicState.WAKE and not view.busy and not self.speech.playing:
+            interaction.preview = "Say Hey MATRIX"
+        elif self.mic.state == MicState.LISTENING and self.mic.active and not view.busy:
+            interaction.preview = "Listening locally…"
         if self.health.snapshot is not None and self.health.isVisible():
             self.health.show_health(self.health.snapshot)
         self.full.canvas.refresh()
@@ -275,11 +350,12 @@ class ModeManager(QObject):
     def stop(self):
         if self.weather.reply is not None:
             self.settings.clear_weather()
-        if self.ai.busy:
+        listening = self.microphone.stop() if self.microphone else False
+        if self.ai.busy or self.assistant.occupied():
             self.assistant.interrupt()
         elif self.assistant.voice and self.assistant.voice.stop():
             return
-        elif self.orb.expanded:
+        elif self.orb.expanded and not listening:
             self.orb.toggle()
 
     def shutdown(self):

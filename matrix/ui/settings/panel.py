@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from matrix.core.appearance import SHORTCUTS, Mode
 from matrix.providers.base import Provider
+from matrix.ui.settings.microphone import MicrophonePanel
 from matrix.ui.settings.provider import ProviderPanel
 from matrix.ui.settings.voice import VoicePanel
 from matrix.ui.theme import panel_style
@@ -32,7 +33,7 @@ def paragraph(text):
 class Settings(QDialog):
     applied = pyqtSignal(object)
 
-    def __init__(self, actions, weather, assistant):
+    def __init__(self, actions, weather, assistant, microphone=None):
         super().__init__()
         self.setWindowTitle("MATRIX · Settings")
         self.resize(625, 635)
@@ -51,6 +52,7 @@ class Settings(QDialog):
         header.addWidget(self.cloud)
         root.addLayout(header)
         self.assistant = assistant
+        self.microphone = microphone
         self.disabling = False
         self.tabs = QTabWidget()
         root.addWidget(self.tabs)
@@ -77,10 +79,13 @@ class Settings(QDialog):
         privacy = self.page("Privacy")
         privacy.addWidget(
             paragraph(
-                "Microphone, camera, screen sharing and memory are off. "
+                "Camera, screen sharing and memory are off. "
                 "Cloud access covers AI and weather. Disable it above to stop both."
             )
         )
+        mic_privacy = QPushButton("Microphone settings")
+        mic_privacy.clicked.connect(lambda: actions.settings.emit("Microphone"))
+        privacy.addWidget(mic_privacy)
         privacy.addWidget(
             paragraph(
                 "Weather & location   /   One forecast\n"
@@ -116,7 +121,11 @@ class Settings(QDialog):
         self.ai = ProviderPanel(assistant)
         self.tabs.addTab(self.ai, "AI Provider")
         self.voice = VoicePanel(assistant.voice)
-        self.tabs.addTab(self.voice, "Voice")
+        self.mic = MicrophonePanel(microphone, actions)
+        self.voice_tabs = QTabWidget()
+        self.voice_tabs.addTab(self.voice, "Speech output")
+        self.voice_tabs.addTab(self.mic, "Microphone")
+        self.tabs.addTab(self.voice_tabs, "Voice")
         for name, message in [
             ("Memory", "Memory is off. No transcript or activity history is saved."),
             ("Routines", "Routine authoring and execution are unavailable."),
@@ -147,6 +156,9 @@ class Settings(QDialog):
 
     def present(self, name, prefs):
         self.prefs = prefs
+        if name == "Microphone":
+            name = "Voice"
+            self.voice_tabs.setCurrentWidget(self.mic)
         self.ai.provider.setCurrentIndex(list(Provider).index(self.ai.view.profile.active))
         self.setStyleSheet(panel_style(prefs.high_contrast))
         self.mode.setCurrentIndex(int(prefs.mode == Mode.FULL))
@@ -214,13 +226,13 @@ class Settings(QDialog):
             field.setValue(field.minimum())
 
     def keyPressEvent(self, event):
-        if (
-            event.key() == Qt.Key.Key_Escape
-            and self.assistant.voice
-            and self.assistant.voice.stop()
-        ):
-            event.accept()
-            return
+        if event.key() == Qt.Key.Key_Escape:
+            listening = self.microphone.stop() if self.microphone else False
+            speaking = self.assistant.voice and self.assistant.voice.occupied()
+            if listening or speaking or self.assistant.occupied():
+                self.assistant.interrupt()
+                event.accept()
+                return
         super().keyPressEvent(event)
 
     def reject(self):

@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QWidget
 
-from matrix.ui.art import font
+from matrix.ui.art import font, icon
 from matrix.ui.theme import (
     ABYSS,
     BRIGHT,
@@ -23,7 +23,7 @@ from matrix.ui.theme import (
 class Composer(QWidget):
     requested = pyqtSignal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, actions=None):
         super().__init__(parent)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -47,8 +47,34 @@ class Composer(QWidget):
         """)
         layout.addWidget(self.input)
         layout.addWidget(self.send)
+        self.mic = QPushButton(icon("mic"), "")
+        self.mic.setAccessibleName("Talk to MATRIX")
+        self.mic.setFixedWidth(36)
+        self.mic.setToolTip("Microphone settings")
+        self.mic.setAutoRepeat(False)
+        self.mic.setVisible(actions is not None)
+        if actions:
+            self.mic.pressed.connect(actions.talk_pressed.emit)
+            self.mic.released.connect(actions.talk_released.emit)
+        layout.addWidget(self.mic)
         self.input.returnPressed.connect(self.requested.emit)
         self.send.clicked.connect(self.requested.emit)
+
+    def microphone_state(self, turn):
+        hint = (
+            (
+                "Hold to talk"
+                if turn.mic_ptt
+                else "Finish speaking"
+                if turn.mic_active and turn.state.value == "Listening"
+                else "Talk"
+            )
+            if turn.mic_enabled
+            else "Microphone settings"
+        )
+        self.mic.setAccessibleName(hint)
+        self.mic.setToolTip(hint)
+        self.mic.setIcon(icon("mic", GLOW if turn.mic_active else MUTED))
 
 
 class Transcript(QPlainTextEdit):
@@ -58,7 +84,7 @@ class Transcript(QPlainTextEdit):
         self.setUndoRedoEnabled(False)
         self.setAccessibleName("Session transcript")
         self.setFont(font(16))
-        self.setPlaceholderText("Session transcript · Only the new message is sent.")
+        self.setPlaceholderText("Session transcript")
         self.setStyleSheet(f"""
           QPlainTextEdit {{color:{TEXT};background:{LOWEST};border:1px solid {LINE};
                           border-radius:12px;padding:12px;selection-background-color:{CONTAINER};}}

@@ -238,3 +238,49 @@ def test_voice_settings_and_amplitude_survive_switch(qtbot, tmp_path):
         assert voice.join()
         manager.shutdown()
         manager.deleteLater()
+
+
+def test_microphone_status_and_level_across_modes(qtbot, tmp_path):
+    from types import SimpleNamespace
+
+    from matrix.audio.input_events import InputMode, InputProfile, MicChanged, MicLevel, MicState
+
+    session = Session(Capabilities(DesktopSession.UNKNOWN))
+    bridge = Bridge()
+    requests = []
+    microphone = SimpleNamespace(
+        configure=requests.append,
+        press=lambda: requests.append("press"),
+        release=lambda: requests.append("release"),
+        stop=lambda: True,
+    )
+    ai = Assistant(bridge.events, tmp_path / "ai.json")
+    manager = ModeManager(
+        session, DesktopWorker(tmp_path / "ui.json"), bridge, ai, microphone=microphone
+    )
+    manager.start(Appearance(), {}, True)
+    for w in (manager.orb, manager.full, manager.settings, manager.health):
+        qtbot.addWidget(w)
+    try:
+        manager.open_settings("Microphone")
+        assert manager.settings.voice_tabs.currentWidget() == manager.settings.mic
+        profile = InputProfile(InputMode.WAKE)
+        bridge.events.publish(MicChanged(profile, MicState.WAKE, True))
+        qtbot.waitUntil(lambda: manager.session.interaction.mic_active)
+        assert "Microphone on" in manager.orb.details.text()
+        assert manager.orb.mute.isEnabled()
+        bridge.events.publish(MicChanged(profile, MicState.LISTENING, True))
+        bridge.events.publish(MicLevel(0.6))
+        qtbot.waitUntil(lambda: manager.session.interaction.audio_level == 0.6)
+        assert session.interaction.state == State.LISTENING
+        manager.switch()
+        assert manager.full.canvas.core.motion.input_level == 0.6
+        assert "Mic on" in manager.full.canvas.indicators.text()
+        manager.actions.mute.emit()
+        assert requests[-1].mode == InputMode.OFF
+        bridge.events.publish(MicChanged())
+        qtbot.waitUntil(lambda: not session.interaction.mic_active)
+        assert "Mic off" in manager.full.canvas.indicators.text()
+    finally:
+        manager.shutdown()
+        manager.deleteLater()

@@ -38,7 +38,7 @@ class VoicePanel(QWidget):
         layout.addWidget(self.enabled)
         info = QLabel(
             "Speech stays on this device. People nearby may hear replies. "
-            "The microphone stays off. Changes apply immediately."
+            "Microphone controls are in the adjacent tab. Changes apply immediately."
         )
         info.setWordWrap(True)
         layout.addWidget(info)

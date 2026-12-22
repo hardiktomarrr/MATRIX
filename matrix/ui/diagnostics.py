@@ -151,6 +151,8 @@ class HealthOverlay(QWidget):
                 self.grid.addWidget(label(sections[name], "heading"), row, 0, 1, 2)
                 row += 1
             self.grid.addWidget(label(name, "key"), row, 0)
+            if name == "Microphone":
+                detail = "Microphone " + self.session.interaction.mic_status
             if name == "AI provider":
                 state = self.session.interaction
                 detail = state.provider_status + (

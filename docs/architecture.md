@@ -186,3 +186,27 @@ reference. A playback thread consumes PCM blocks and publishes lifecycle and RMS
 observations through typed Qt events. The mode manager applies speaking state
 and the existing continuous motion model handles smoothing. Mode switching
 keeps the same controller. Preferences are stored independently of credentials.
+
+
+## Offline microphone and spoken turns
+
+The microphone controller owns a dedicated input thread and a bounded
+PortAudio callback queue. Rate conversion and CPU keyword spotting, VAD and
+Whisper recognition happen on the worker. The stream closes before decoding
+and admission to the provider. An activation generation discards stale results
+after mute, cancellation, mode change or shutdown. Device errors stop capture
+and require explicit retry. Profile writes run on the worker.
+
+MicChanged and MicLevel snapshots are independently coalesced by the existing
+EventBus. Both UI modes project one shared interaction state. Recognized text
+is submitted directly to the existing thread-safe assistant admission method
+only after a successful local command capture. Role-structured follow-up context
+is limited to one bounded previous successful exchange for the same provider
+identity. Exact UI mode switches use a separate typed Qt signal and local
+stop uses the existing interrupt path. During generation/playback, input is
+closed unless the user explicitly opts into the dedicated stop detector.
+No raw audio enters the provider abstraction or persisted preferences.
+
+FR-VOI-001 activation modes, FR-VOI-002 cancellation and FR-VOI-004 transcript
+display are covered by microphone service, provider, UI and installed-model
+tests. Consequential-tool spoken transparency remains part of controlled actions.

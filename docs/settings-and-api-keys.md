@@ -32,9 +32,11 @@ disconnects the provider. It does not revoke the key at the provider.
 
 ## Chat and recovery
 
-MATRIX sends only the current message. The visible transcript is a bounded
-session history, cleared on exit. The model receives no desktop tools, media,
-previous turns or profile fields. Switching modes preserves the stream.
+Typed and fresh spoken requests send only the current message. In Wake word
+mode, the optional eight-second voice follow-up can send one preceding
+successful spoken question and reply as text context to the same provider/model/endpoint.
+The visible transcript is a bounded session history, cleared on exit.
+The model receives no desktop tools, raw audio, other media or profile fields. Switching modes preserves the stream.
 Turning cloud access off cancels active cloud work and clears weather.
 Cancellation cannot retract information already sent.
 
@@ -62,7 +64,9 @@ MATRIX looks for `$XDG_CONFIG_HOME/matrix/primary.json` or, when the XDG path
 is missing or relative, `~/.config/matrix/primary.json`. The only permitted fields
 are boolean permissions for `microphone`, `camera`, `screen`, `memory` and `cloud`.
 Missing values default to false. The legacy cloud field does not grant network
-access. The global switch is stored in the adjacent `primary-ai.json` along
+access. Microphone mode, follow-up and optional spoken interruption are stored
+in the adjacent primary-mic.json. Neither raw microphone data nor voice
+context is saved. The global switch is stored in the adjacent `primary-ai.json` along
 with the active provider, models, base URL, timeouts, text and disclosure
 settings, keyring reference flags, last check and authentication pause.
 This file contains no key material. A malformed AI profile disables AI

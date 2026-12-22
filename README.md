@@ -2,8 +2,8 @@
 
 MATRIX opens as a floating orb on first launch. The orb and Full Interface
 share one session. Phase 1B supports streamed text chat through Gemini,
-OpenAI-compatible endpoints and local Ollama. Local neural voice output is available from Settings → Voice. Application launching,
-voice input and desktop automation are pending.
+OpenAI-compatible endpoints and local Ollama. Local microphone input, wake-word detection, speech recognition and neural voice output
+are available from Settings → Voice. Application launching and desktop automation are pending.
 
 ## Install and run
 
@@ -36,7 +36,7 @@ The local interface works without an API key. Cloud access defaults to off.
    also lets you store a connection without verifying it.
 3. Close Settings and click the orb or use the dashboard's Assistant panel.
    Type a message and press Enter. The session transcript follows mode changes.
-   Each request sends only the new message. **Stop** or Escape interrupts a
+   Typed requests send only the new message. **Stop** or Escape interrupts a
    pending response. Use **Transcript** to reopen a hidden dashboard transcript.
 
 See [connection setup and troubleshooting](docs/settings-and-api-keys.md)
@@ -44,9 +44,21 @@ for data handling, fallback rules and endpoint changes.
 
 ## Local voice
 
-Install the optional local neural models and open **Settings → Voice** to preview
-the British voice and enable spoken replies. See [Local speech](docs/local-voice.md)
-for installation, engine selection and controls.
+Install the optional local neural models once.
+
+```bash
+.venv/bin/python -m pip install -e '.[voice]'
+.venv/bin/python -m matrix.audio.install piper listening
+.venv/bin/python -m matrix
+```
+
+Connect an AI provider as above, then open **Settings → Voice → Microphone**.
+Choose **Wake word** and say “Hey MATRIX, what time is it?” Voice requests are
+transcribed offline and their replies are spoken locally. The selected AI provider
+supplies the actual answer. Wake mode can reopen an eight-second follow-up window
+with one previous spoken exchange as context. Local Ollama supports fully local
+reasoning if a compatible model is installed. See [Local speech](docs/local-voice.md)
+for microphone modes, device troubleshooting and privacy details.
 
 ## Using the two modes
 
@@ -83,7 +95,8 @@ are needed at runtime. Qt uses the same artwork with OpenGL or software painting
 ## Permissions and checks
 
 - Microphone, camera, screen sharing, memory and cloud default to off. Startup never
-  captures media, sends a provider request or opens a keyring collection.
+  sends a provider request or opens a keyring collection. Only an explicitly saved
+  Wake word mode opens the microphone automatically at subsequent launches.
 - Secret Service detection checks the D-Bus name owner. If unavailable, check
   that the desktop keyring service is running and that `gdbus` is installed.
 - Audio checks look for sounddevice and the PortAudio library. Playback and
