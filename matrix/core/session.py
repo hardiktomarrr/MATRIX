@@ -3,6 +3,7 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from matrix.platform.capabilities import Capabilities
+from matrix.tools.contracts import Confirmation
 
 
 class State(StrEnum):
@@ -14,6 +15,7 @@ class State(StrEnum):
     THINKING = "Thinking"
     SPEAKING = "Speaking"
     EXECUTING = "Task running"
+    CONFIRMING = "Confirmation"
     BLOCKED = "Privacy blocked"
 
 
@@ -35,6 +37,7 @@ class Interaction:
     mic_enabled: bool = False
     mic_active: bool = False
     mic_ptt: bool = False
+    confirmation: Confirmation | None = None
 
 
 @dataclass(frozen=True, slots=True)

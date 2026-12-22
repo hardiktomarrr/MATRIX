@@ -82,7 +82,7 @@ def test_stream_contract(provider):
         (401, Status.REJECTED),
         (403, Status.REJECTED),
         (404, Status.MODEL),
-        (503, Status.OFFLINE),
+        (503, Status.UNAVAILABLE),
         (307, Status.INVALID),
         (400, Status.REJECTED),
     ],
@@ -101,7 +101,21 @@ def test_fail_closed(code, status):
     with pytest.raises(Failure) as caught:
         collect(handler, Request(options(), "test"), secrets.token_urlsafe())
     assert caught.value.status == status
-    assert len(calls) == 1
+    assert len(calls) == (3 if code == 503 else 1)
+
+
+def test_provider_recovers_from_temporary_unavailability():
+    calls = 0
+
+    def handler(r):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, content=event("OK", True))
+
+    assert "".join(collect(handler, Request(options(), "test"), secrets.token_urlsafe())) == "OK"
+    assert calls == 2
 
 
 def test_retry_bound_and_backoff(monkeypatch):

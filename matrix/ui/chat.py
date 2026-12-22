@@ -2,11 +2,19 @@
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QWidget
+from PyQt6.QtWidgets import (
+    QHBoxLayout,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from matrix.ui.art import font, icon
 from matrix.ui.theme import (
     ABYSS,
+    AMBER,
     BRIGHT,
     CONTAINER,
     EDGE,
@@ -18,6 +26,69 @@ from matrix.ui.theme import (
     SOFT,
     TEXT,
 )
+
+
+class ConfirmationCard(QWidget):
+    """Same trusted confirmation controls in both projections of a session."""
+
+    def __init__(self, actions, parent=None):
+        super().__init__(parent)
+        self.request = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(5)
+        self.plan = QPlainTextEdit()
+        self.plan.setReadOnly(True)
+        self.plan.setAccessibleName("Action and consequences requiring confirmation")
+        self.plan.setUndoRedoEnabled(False)
+        self.plan.setFont(font(15))
+        self.plan.setStyleSheet(f"""
+            QPlainTextEdit {{color:{TEXT};background:{LOWEST};border:1px solid {EDGE};
+                             border-radius:8px;padding:5px;}}
+        """)
+        layout.addWidget(self.plan, 1)
+        self.confirm = QPushButton("Confirm")
+        self.cancel = QPushButton("Cancel")
+        self.confirm.setAccessibleName("Confirm selected action")
+        self.cancel.setAccessibleName("Cancel selected action")
+        for button, color in ((self.confirm, AMBER), (self.cancel, SOFT)):
+            button.setMinimumWidth(90)
+            button.setMinimumHeight(28)
+            button.setFont(font(14, True))
+            button.setStyleSheet(f"""
+                QPushButton {{background:{HIGH};color:{color};border:1px solid {EDGE};
+                             border-radius:6px;padding:3px 10px;}}
+                QPushButton:hover, QPushButton:focus {{
+                    border-color:{color};background:{CONTAINER};}}
+                QPushButton:disabled {{color:{MUTED};border-color:{LINE};}}
+            """)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        buttons.addWidget(self.cancel)
+        buttons.addWidget(self.confirm)
+        layout.addLayout(buttons)
+        self.confirm.clicked.connect(lambda: self.decide(actions, True))
+        self.cancel.clicked.connect(lambda: self.decide(actions, False))
+        self.hide()
+
+    def display(self, request):
+        if self.request == request:
+            return
+        self.request = request
+        self.setVisible(request is not None)
+        if request:
+            self.plan.setPlainText(
+                request.summary + "\n" + request.consequence + "\nExpires after 45 seconds."
+            )
+            self.confirm.setEnabled(True)
+            self.cancel.setEnabled(True)
+            self.cancel.setFocus()
+
+    def decide(self, actions, accepted):
+        if self.request:
+            self.confirm.setEnabled(False)
+            self.cancel.setEnabled(False)
+            actions.confirmation.emit(self.request.id, accepted)
 
 
 class Composer(QWidget):

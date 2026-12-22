@@ -157,3 +157,42 @@ def test_real_orchestrator_mock_wire(live_ui, qtbot, tmp_path):
     assert marker not in output.getvalue()
     assert all(marker not in str(asdict(item)) for item in snapshots)
     assert all(marker.encode() not in p.read_bytes() for p in tmp_path.iterdir())
+
+
+def test_confirmations_and_results_follow_both_views(live_ui, qtbot, tmp_path):
+    from matrix.tools.contracts import Outcome
+    from matrix.tools.files import Files
+
+    m, _, _, _ = live_ui
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "Downloads").mkdir()
+    target = home / "Downloads" / "sample"
+    target.write_text("disposable")
+    m.assistant.tools.files = Files(home, home / ".data")
+    m.settings.reject()
+    assert not m.orb.expanded
+    assert m.assistant.submit("chat", prompt="Delete my Downloads folder.", spoken=True)
+    qtbot.waitUntil(lambda: m.ai.confirmation is not None)
+    assert target.exists() and m.orb.expanded
+    assert m.orb.confirmation.isVisible()
+    assert "all contents" in m.orb.confirmation.plan.toPlainText()
+    m.switch()
+    assert m.full.canvas.confirmation.isVisible()
+    m.full.canvas.confirmation.cancel.click()
+    qtbot.waitUntil(lambda: not m.ai.busy)
+    assert target.exists() and m.ai.action_outcome == Outcome.CANCELLED
+    assert not m.full.canvas.confirmation.isVisible()
+    m.full.canvas.composer.input.setText("Delete my Downloads folder.")
+    m.full.canvas.composer.send.click()
+    qtbot.waitUntil(lambda: m.ai.confirmation is not None)
+    m.switch()
+    assert m.orb.confirmation.isVisible() and target.exists()
+    m.orb.confirmation.confirm.click()
+    qtbot.waitUntil(lambda: not m.ai.busy)
+    assert m.ai.action_outcome == Outcome.SUCCEEDED and not target.exists()
+    assert m.ai.undo_available and not m.orb.confirmation.isVisible()
+    assert "Moved" in m.orb.console.toPlainText()
+    assert m.assistant.submit("chat", prompt="Undo last deletion")
+    qtbot.waitUntil(lambda: not m.ai.busy and target.exists())
+    assert not m.ai.undo_available and m.ai.action_outcome == Outcome.SUCCEEDED

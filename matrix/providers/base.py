@@ -24,6 +24,7 @@ class Status(StrEnum):
     REJECTED = "Key rejected"
     LIMITED = "Rate limited"
     OFFLINE = "Offline"
+    UNAVAILABLE = "Service unavailable"
     MODEL = "Model unavailable"
     BLOCKED = "Cloud off"
     INVALID = "Invalid response"

@@ -48,6 +48,7 @@ Cancellation cannot retract information already sent.
 | Key rejected | Cloud calls to the affected provider are paused. Check the key and permissions, then retest. |
 | Rate limited | Check quota or wait before trying again. Automatic retries are bounded. |
 | Offline | Check connectivity, the endpoint and the 3–120 second timeout. |
+| Service unavailable | The provider encountered a server error. MATRIX retries before asking you to retry or choose another model. |
 | Model unavailable | Verify the model ID and account access, or install the local model separately. |
 | Cloud off | Check global cloud access and the text permission. Ollama remains local. |
 | Invalid response | Check streaming protocol support. Incomplete responses are never marked successful. |

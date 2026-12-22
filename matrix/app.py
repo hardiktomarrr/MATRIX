@@ -11,6 +11,7 @@ from matrix.core.session import Session
 from matrix.platform.capabilities import Capabilities
 from matrix.platform.session import detect_session
 from matrix.security.redaction import Code, diagnostic_logger, install_exception_hooks
+from matrix.tools.desktop import probe_windows
 from matrix.ui.bridge import Bridge
 from matrix.ui.desktop import DesktopWorker
 from matrix.ui.modes import ModeManager
@@ -22,7 +23,8 @@ def main() -> int:
     install_theme(app)
     app.setApplicationName("MATRIX")
     app.setQuitOnLastWindowClosed(False)
-    session = Session(Capabilities(detect_session(os.environ, app.platformName())))
+    desktop_session = detect_session(os.environ, app.platformName())
+    session = Session(Capabilities(desktop_session, window_control=probe_windows(desktop_session)))
     logger = diagnostic_logger(session.id)
     install_exception_hooks(logger)
     bridge = Bridge()

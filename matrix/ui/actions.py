@@ -10,3 +10,5 @@ class Actions(QObject):
     mute = pyqtSignal()
     quit = pyqtSignal()
     health = pyqtSignal()
+    command = pyqtSignal(str)
+    confirmation = pyqtSignal(object, bool)

@@ -1,5 +1,6 @@
 from collections import deque
 from datetime import datetime
+from functools import partial
 from getpass import getuser
 from time import monotonic
 
@@ -17,7 +18,7 @@ from PyQt6.QtWidgets import (
 from matrix.core.session import State
 from matrix.platform.metrics import ROLES, Metrics
 from matrix.ui.art import font, icon
-from matrix.ui.chat import Composer, Transcript, tail
+from matrix.ui.chat import Composer, ConfirmationCard, Transcript, tail
 from matrix.ui.core import Core, arc
 from matrix.ui.full.background import HEIGHT, PANELS, WIDTH, backdrop
 from matrix.ui.motion import MOTION
@@ -196,12 +197,15 @@ class Dashboard(QWidget):
             self.message.setText(
                 {
                     "Home": "Enter a message in MATRIX Assistant.",
-                    "Apps": "App launching is unavailable.",
-                    "Files": "File actions are unavailable.",
-                    "Media": "Media controls are unavailable.",
+                    "Apps": "Use a shortcut or ask MATRIX to list apps.",
+                    "Files": "Try List files in Downloads or Open folder Documents.",
+                    "Media": "Try Pause media or Set volume to 40%.",
                     "Automation": "Routines are unavailable.",
                 }[name]
             )
+
+    def launch_app(self, entry, _checked=False):
+        self.actions.command.emit("Launch " + entry + ".desktop")
 
     def _panels(self, apps):
         for (x, y, w, _h), (glyph, title) in zip(
@@ -232,17 +236,28 @@ class Dashboard(QWidget):
         self.chart_text = self.label(56, 294, 318, 24, size=12, color=MUTED, family=MONO)
         for i, role in enumerate(ROLES):
             x, y = 57 + 164 * (i % 2), 446 + 40 * (i // 2)
-            title = apps.get(role, "Unavailable")
+            app = apps.get(role)
+            title = app.name if app else "Unavailable"
             short = {"Firefox Web Browser": "Firefox", "Visual Studio Code": "VS Code"}.get(
                 title, title
             )
-            self.symbol(x, y, 21, role, BRIGHT if role in apps else MUTED)
-            name = self.label(
-                x + 33, y - 3, 124, 27, size=15, color=TEXT if role in apps else MUTED
+            callback = partial(self.launch_app, app.id) if app else None
+            name = self.button(
+                x, y - 7, 155, 35, role, short, callback, title, BRIGHT if callback else MUTED
             )
-            name.setText(name.fontMetrics().elidedText(short, Qt.TextElideMode.ElideRight, 124))
-            name.setToolTip(title)
-        self.label(56, 554, 310, 26, "App launching is unavailable", 13, MUTED)
+            name.setText(name.fontMetrics().elidedText(short, Qt.TextElideMode.ElideRight, 120))
+        self.button(
+            56, 554, 155, 29, "apps", "List apps", lambda: self.actions.command.emit("List apps")
+        )
+        self.button(
+            216,
+            554,
+            157,
+            29,
+            "history",
+            "Actions",
+            lambda: self.actions.command.emit("Action history"),
+        )
         self.activity = [
             self.label(56, 659 + 29 * i, 318, 26, size=14, color=MUTED) for i in range(3)
         ]
@@ -286,6 +301,8 @@ class Dashboard(QWidget):
         self.console = Transcript(self)
         self.console.setGeometry(449, 612, 602, 110)
         self.console.hide()
+        self.confirmation = ConfirmationCard(self.actions, self)
+        self.confirmation.setGeometry(449, 612, 602, 110)
         self.greeting = self.label(
             439, 608, 622, 49, size=32, color=TEXT, bold=True, align=CENTER, family=DISPLAY
         )
@@ -297,6 +314,8 @@ class Dashboard(QWidget):
         self.show_console(self.console.isHidden())
 
     def show_console(self, show=True):
+        if self.confirmation.request:
+            return
         self.console.setVisible(show)
         self.console_button.setText("Hide" if show else "Transcript")
         self.greeting.setVisible(not show)
@@ -308,8 +327,12 @@ class Dashboard(QWidget):
             action = {
                 "apps": lambda: self.navigate("Apps"),
                 "settings": lambda: self.actions.settings.emit("Interface"),
+                "power": lambda: self.actions.command.emit("Lock screen"),
             }.get(role)
-            tip = apps.get(role, role.title())
+            app = apps.get(role)
+            if app:
+                action = partial(self.launch_app, app.id)
+            tip = app.name if app else role.title()
             if action is None:
                 tip += " · Unavailable"
             self.button(501 + 56 * i, 790, 50, 46, role, "", action, tip, GLOW if action else MUTED)
@@ -343,9 +366,25 @@ class Dashboard(QWidget):
 
     def refresh(self):
         turn = self.session.interaction
+        was_pending = self.confirmation.request is not None
+        self.confirmation.display(turn.confirmation)
+        self.console_button.setEnabled(turn.confirmation is None)
+        if turn.confirmation:
+            self.greeting.hide()
+            self.message.hide()
+            self.console.hide()
+            self.confirmation.raise_()
+        elif was_pending:
+            self.show_console()
         self.core.display(turn.state, self.prefs.reduced_motion, turn.audio_level)
         status = turn.provider_status
-        if turn.state in (State.LISTENING, State.THINKING, State.SPEAKING, State.EXECUTING):
+        if turn.state in (
+            State.LISTENING,
+            State.THINKING,
+            State.SPEAKING,
+            State.EXECUTING,
+            State.CONFIRMING,
+        ):
             status += "  ·  " + (
                 "Processing" if turn.state == State.EXECUTING else turn.state.value
             )

@@ -3,7 +3,8 @@
 MATRIX opens as a floating orb on first launch. The orb and Full Interface
 share one session. Phase 1B supports streamed text chat through Gemini,
 OpenAI-compatible endpoints and local Ollama. Local microphone input, wake-word detection, speech recognition and neural voice output
-are available from Settings → Voice. Application launching and desktop automation are pending.
+are available from Settings → Voice. Phase 2 adds controlled local desktop actions,
+trusted confirmations and verified or explicitly qualified outcomes.
 
 ## Install and run
 
@@ -24,6 +25,10 @@ python3 -m venv .venv
 For an existing installation, launch with `.venv/bin/matrix-assistant`.
 After upgrading from Phase 1A, repeat the editable install to add HTTPX.
 The local interface works without an API key. Cloud access defaults to off.
+For full X11 window controls, install Mint's `wmctrl`, `xdotool` and
+`x11-utils` packages if missing. GIO, D-Bus and PulseAudio-compatible `pactl`
+are used for app, media and audio actions. Brightness control additionally
+requires `brightnessctl` and an accessible backlight.
 
 ## Connect and chat
 
@@ -60,6 +65,53 @@ with one previous spoken exchange as context. Local Ollama supports fully local
 reasoning if a compatible model is installed. See [Local speech](docs/local-voice.md)
 for microphone modes, device troubleshooting and privacy details.
 
+## Desktop actions (Phase 2)
+
+Say or type one of these requests in either interface. Supported commands are
+handled locally and work without an AI provider.
+
+| Action | Example request |
+| --- | --- |
+| Applications | Open Firefox; List apps; Launch music |
+| X11 windows | List windows; Focus Firefox; Minimize Firefox; Maximize Firefox; Restore Firefox; Snap left Firefox; Close Firefox |
+| Files | List files in Downloads; Open folder Documents; Delete Downloads/example.txt; Undo last deletion |
+| Media and audio | Pause media; Resume media; Next track; Previous track; Set volume to 40%; Mute volume; Unmute volume |
+| Brightness and lock | Set brightness to 60%; Lock screen |
+| Browser | Open https://example.org; Search the web for Linux Mint |
+| Action history | Action history; Clear action history |
+
+Use **List apps** for exact installed system desktop IDs. If several windows
+match a name, use the ID shown by **List windows**. Application shortcuts and
+the dock launch the same registered actions. Media commands require a single
+active MPRIS-compatible player.
+
+Closing a window, moving an item to Trash, locking the screen, opening a web
+address or search, and clearing action history require an explicit **Confirm**
+or **Cancel** click in either mode. The action card shows its exact target and
+consequences and expires after 45 seconds. Escape or **Stop** cancels a pending
+action. Spoken requests announce consequential plans and results locally.
+Confirmations use trusted UI controls, including keyboard access, and remain
+bound to one action during mode switches.
+
+File actions are limited to Desktop, Documents, Downloads, Music, Pictures and
+Videos under your home directory. Use explicit relative or absolute paths.
+Deletion moves an item to the desktop Trash, including any contents of a
+selected folder, using a same-filesystem move. The last verified Trash operation
+can be undone in the current session if the original location remains vacant.
+Hidden paths, symbolic-link targets, traversal and overwriting are rejected.
+
+Browser commands hand the approved address to the system browser. Web search
+uses Google and discloses the exact search address before confirmation.
+An accepted handoff is reported as unverified until a reliable observation
+exists. General chat stays within the selected provider's text interface.
+Arbitrary shell commands, software installation, external submissions,
+downloads and privilege escalation are unavailable.
+
+Action history stores bounded local metadata (invocation ID, tool, time, impact,
+confirmation and outcome) in the private profile. Targets and request text stay
+in the active transcript. History retains up to 100 recent entries within a
+30-day window and can be cleared through a confirmed command.
+
 ## Using the two modes
 
 - Click the orb or press Space to expand or collapse it. Hover for quick controls.
@@ -74,8 +126,9 @@ for microphone modes, device troubleshooting and privacy details.
   **System health** or the dashboard's **Health** button.
 - The dashboard shows local CPU and memory usage, available battery and audio
   data and network link state. A link does not prove internet access.
-  Volume requires `pactl`. Shortcuts identify installed applications where
-  recognized. Launch, power and scheduler controls remain unavailable.
+  Volume requires `pactl`. Shortcuts launch recognized installed applications.
+  The dock's power button presents a screen-lock confirmation. The reminder
+  scheduler remains unavailable.
 - **Privacy** offers one forecast for coordinates you provide. Escape or
   **Stop** cancels a pending forecast. **Disable cloud and clear weather**
   clears the result. Quit from the orb menu or close the dashboard.
@@ -101,9 +154,10 @@ are needed at runtime. Qt uses the same artwork with OpenGL or software painting
   that the desktop keyring service is running and that `gdbus` is installed.
 - Audio checks look for sounddevice and the PortAudio library. Playback and
   recording remain untested. SQLite runs a query in a temporary in-memory database.
-- On X11, MATRIX requests a translucent topmost window. Wayland and unknown
-  sessions get a standard frameless window and a notice. Screen capture, global
-  input injection and window control remain unavailable.
+- On X11, MATRIX requests a translucent topmost window and probes the window
+  manager before offering window control. Wayland and unknown sessions get a
+  standard frameless window and an explicit window-control limitation. Screen
+  capture and global input injection remain unavailable.
 - If preferences fail validation, MATRIX keeps the original file and uses safe
   defaults. See [Settings and API keys](docs/settings-and-api-keys.md) for recovery.
 

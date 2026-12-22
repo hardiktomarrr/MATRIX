@@ -76,7 +76,7 @@ class Registry:
                         return
                     except Failure as problem:
                         if (
-                            problem.status != Status.LIMITED
+                            problem.status not in (Status.LIMITED, Status.UNAVAILABLE)
                             or emitted
                             or attempt == request.retries
                             or problem.retry_after > 4

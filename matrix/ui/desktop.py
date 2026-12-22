@@ -6,7 +6,8 @@ from threading import Condition, Thread
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from matrix.core.appearance import Appearance
-from matrix.platform.metrics import Metrics, installed_apps, sample
+from matrix.platform.metrics import Metrics, sample
+from matrix.tools.desktop import shortcut_apps
 
 
 class DesktopWorker(QObject):
@@ -45,7 +46,7 @@ class DesktopWorker(QObject):
         except (OSError, ValueError):
             options = Appearance()
             writable = False
-        self.loaded.emit(options, installed_apps(), writable)
+        self.loaded.emit(options, shortcut_apps(), writable)
         while True:
             with self.condition:
                 self.condition.wait_for(lambda: self.pending or self.requested or self.closing)

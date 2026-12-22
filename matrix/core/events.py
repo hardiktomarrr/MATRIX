@@ -7,6 +7,7 @@ from matrix.audio.input_events import MicChanged, MicLevel
 from matrix.core.session import State
 from matrix.providers.base import Provider, Status
 from matrix.providers.profile import Profile
+from matrix.tools.contracts import Confirmation, Outcome
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,11 @@ class AssistantChanged:
     mask: str = field(default="", repr=False)
     masked_provider: Provider | None = None
     local: bool = False
+    action: str = ""
+    action_id: str = ""
+    confirmation: Confirmation | None = None
+    action_outcome: Outcome | None = None
+    undo_available: bool = False
 
     @property
     def status(self):

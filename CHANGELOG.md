@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0 · Phase 2 controlled actions · 2026-12-22
+
+- Added a typed, bounded local action runtime and deterministic intent routing.
+- Added one-time, session-bound action confirmations with expiry, cancellation,
+  spoken plans and identical controls in both interface modes.
+- Enabled installed application launchers, X11 window operations, constrained
+  file navigation, desktop Trash and safe restore, media/audio and brightness
+  controls, browser handoff and native screen lock.
+- Added observed or qualified outcomes, private bounded action history, and
+  policy, adversarial, adapter and UI integration tests.
+
 ## 0.1.0 · Offline voice conversation · 2026-12-22
 
 - Added opt-in wake word, manual and push-to-talk microphone activation.

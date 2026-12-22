@@ -9,6 +9,7 @@ from matrix.core.events import EventBus, HealthChanged, SessionStateChanged
 from matrix.core.health import check_health
 from matrix.core.session import Session, State
 from matrix.security.redaction import Code
+from matrix.tools.runtime import Runtime
 
 
 class Orchestrator:
@@ -24,7 +25,12 @@ class Orchestrator:
         deadline: float = 3.0,
         voice=None,
     ):
-        self.assistant = Assistant(bus, path.with_name("primary-ai.json"), voice=voice)
+        self.assistant = Assistant(
+            bus,
+            path.with_name("primary-ai.json"),
+            voice=voice,
+            tools=Runtime(session, path.with_name("primary-actions.json")),
+        )
         self.session = session
         self._bus = bus
         self._path = path

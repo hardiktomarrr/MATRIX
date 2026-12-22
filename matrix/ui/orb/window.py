@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
 
 from matrix.core.session import State
 from matrix.ui.art import font, icon
-from matrix.ui.chat import Composer, Transcript, tail
+from matrix.ui.chat import Composer, ConfirmationCard, Transcript, tail
 from matrix.ui.core import Core
 from matrix.ui.motion import AUDIO_STATES, MOTION
 from matrix.ui.theme import (
@@ -64,6 +64,7 @@ class Orb(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, self.overlay)
         self.actions, self.session = actions, session
         self.expanded = False
+        self.confirmation_expanded = False
         self.press = None
         self.dragging = False
         self.scale_factor = 1
@@ -102,6 +103,8 @@ class Orb(QWidget):
         layout.addWidget(self.console, 1)
         self.composer = Composer(actions=actions)
         layout.addWidget(self.composer)
+        self.confirmation = ConfirmationCard(actions)
+        layout.addWidget(self.confirmation, 1)
         self.connection = QPushButton("AI settings")
         self.connection.clicked.connect(lambda: actions.settings.emit("AI Provider"))
         buttons = QHBoxLayout()
@@ -115,6 +118,8 @@ class Orb(QWidget):
             button = QPushButton(title)
             button.clicked.connect(func)
             buttons.addWidget(button)
+            if title == "Collapse":
+                self.collapse = button
         buttons.addWidget(self.connection)
         layout.addLayout(buttons)
         self.card.hide()
@@ -185,6 +190,19 @@ class Orb(QWidget):
 
     def refresh(self):
         state = self.session.interaction
+        was_pending = self.confirmation.request is not None
+        pending = state.confirmation is not None
+        if pending and not self.expanded:
+            self.confirmation_expanded = True
+            self.toggle()
+        self.confirmation.display(state.confirmation)
+        self.collapse.setEnabled(not pending)
+        self.console.setVisible(not pending)
+        self.composer.setVisible(not pending)
+        if was_pending and not pending and self.confirmation_expanded:
+            self.confirmation_expanded = False
+            if self.expanded:
+                self.toggle()
         self.core.display(state.state, self.prefs.reduced_motion, state.audio_level)
         self.refresh_level()
         self.details.setText(
@@ -212,6 +230,8 @@ class Orb(QWidget):
         self.update()
 
     def toggle(self):
+        if self.expanded and self.session.interaction.confirmation:
+            return
         self.expanded = not self.expanded
         self.card.setVisible(self.expanded)
         self.toolbar.setVisible(self.expanded or self.underMouse())

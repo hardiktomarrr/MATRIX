@@ -20,6 +20,8 @@ def problem(data):
             return Status.MODEL
         if error.get("code") in ("rate_limit_exceeded", "insufficient_quota"):
             return Status.LIMITED
+        if error.get("status") == "UNAVAILABLE":
+            return Status.UNAVAILABLE
     return Status.INVALID
 
 
@@ -48,7 +50,10 @@ async def check(response: httpx.Response):
         raise Failure(Status.MODEL)
     if code == 400:
         raise Failure(problem(await bounded_json(response)))
-    raise Failure(Status.OFFLINE if code >= 500 or code == 408 else Status.INVALID)
+    if code >= 500:
+        delay = response.headers.get("retry-after", "")
+        raise Failure(Status.UNAVAILABLE, int(delay) if delay.isdigit() and len(delay) < 9 else 0)
+    raise Failure(Status.OFFLINE if code == 408 else Status.INVALID)
 
 
 async def packets(response: httpx.Response, *, ndjson=False) -> AsyncIterator[dict | None]:

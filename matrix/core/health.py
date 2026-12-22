@@ -9,6 +9,7 @@ from pathlib import Path
 from matrix.config import InvalidPreferences, Preferences, load_preferences
 from matrix.platform.capabilities import Capabilities
 from matrix.security.keyring import service_available
+from matrix.tools.desktop import probe_windows
 
 
 def audio_installed() -> bool:
@@ -56,7 +57,7 @@ def check_health(path: Path, capabilities: Capabilities) -> tuple[tuple[str, str
     for label, verified in [
         ("Screen capture", capabilities.screen_capture),
         ("Global input", capabilities.global_input),
-        ("Window control", capabilities.window_control),
+        ("Window control", probe_windows(capabilities.session)),
     ]:
         rows.append((label, "Verified" if verified else "Unavailable · No verified adapter"))
     return tuple(rows)

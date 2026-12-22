@@ -49,8 +49,8 @@ Wayland session. Native Wayland behavior, live keyring operations and Python
 
 ## Delivery boundary
 
-The perception, tool and memory namespaces remain reserved for later
-phases. Policy and action tests belong with controlled actions in SRS Phase 2.
+The perception and memory namespaces remain reserved for later phases.
+The tool namespace implements controlled actions in SRS Phase 2.
 
 Phase 1 is split into UI and modes (1A), settings and streamed text (1B),
 and voice (1C). AT-012, AT-013 and AT-015 require voice before Phase 1
@@ -95,8 +95,8 @@ measurement. No hardware-independent performance threshold is inferred.
 Native Wayland, physical multi-monitor transitions and live forecast responses
 remain unverified. Idle click-through (FR-UI-003, Should) is deferred. Voice
 switching, microphone activation and live waveforms await Phase 1C. Full
-AT-012 and AT-013 acceptance therefore remains open. The current shortcuts
-and dock show recognized applications without running them. Configurable
+AT-012 and AT-013 acceptance therefore remains open at that milestone. The Phase 1A shortcuts
+and dock showed recognized applications. Configurable
 launch actions, scheduling and the persistent audit history belong with
 their respective later services.
 
@@ -209,4 +209,68 @@ No raw audio enters the provider abstraction or persisted preferences.
 
 FR-VOI-001 activation modes, FR-VOI-002 cancellation and FR-VOI-004 transcript
 display are covered by microphone service, provider, UI and installed-model
-tests. Consequential-tool spoken transparency remains part of controlled actions.
+tests. Consequential-tool spoken transparency is supplied by the Phase 2 runtime.
+
+## Phase 2 controlled actions
+
+Direct typed and recognized speech inputs enter the same assistant admission
+path. An explicit local command grammar derives one structured plan before
+provider routing. All other requests retain the existing text-provider path.
+Provider replies, transcripts, filenames, and window titles are untrusted
+display data. They are never passed back into the command interpreter.
+
+Each registered manifest declares parameter schema, capability, supported
+session types, impact, preconditions, deadline, verification, handler and
+optional undo. The runtime resolves the target locally and creates an immutable
+invocation with its own ID. Policy derives confirmation requirements from the
+registered impact. Session-bound one-time confirmation IDs expire after 45
+seconds, are bound to that exact plan and are consumed before dispatch.
+Only the trusted Qt controls resolve the pending decision. Model output and
+spoken affirmative phrases cannot satisfy it. Confirmation cards survive
+mode switches and the stop path cancels pending and cancellable running work.
+
+Native commands use a fixed executable allowlist, individual arguments, bounded
+output and deadlines. GIO receives only validated system desktop entries or
+approved directory and HTTP(S) addresses. X11 window targets bind window ID,
+PID, class and displayed title; the running MATRIX process is excluded.
+Window results use window manager state or absolute frame geometry. The
+MPRIS adapter binds one player to its unique D-Bus name. Volume and brightness
+read back the native state. Screen-lock and browser handoff uncertainty is
+explicit when reliable confirmation is unavailable.
+
+Files are constrained to named home directories. Directory descriptors are
+opened without following symbolic links and the selected item's identity is
+checked again after approval. The Linux no-overwrite rename operation moves
+items into a private freedesktop Trash and creates matching metadata. Restore
+uses the same non-overwrite operation on the remembered item. A dispatched
+atomic filesystem move is allowed to return its observed result if interrupted.
+Cross-filesystem trash operations fail safely.
+
+The local history records fixed tool and policy metadata, excluding raw
+requests, target values, credentials and audio. A high-impact action requires
+the pending and approving decisions to be recorded before dispatch, with a
+confirmed history-clear command as the recovery path for a damaged history.
+The history is bounded to 100 entries and a 30-day window, pruned on writes.
+The full memory and routine audit view remains a later milestone.
+
+| SRS | Phase 2 evidence |
+| --- | --- |
+| FR-AI-001–002, FR-SEC-003 | Registered schemas, explicit intent routing, hostile provider output isolated from execution, bounded native argv |
+| FR-SEC-001–002, FR-UI-004, FR-UI-010, FR-VOI-003, AT-002, AT-003 | Immutable target, one-time and expiring confirmation, cancellation and replay tests, trusted buttons in both modes and spoken plans |
+| FR-OS-001, AT-001 | Installed entry resolution, native launch of Calculator with new process observed, Firefox resolution, spoken-command admission |
+| FR-OS-002, AT-008, AT-012 | Native X11 focus, minimize, restore, maximize, snap left/right and confirmed close of a disposable window; simulated Wayland denial and shared mode state |
+| FR-OS-003 | Temporary-file Trash, non-overwriting restore, traversal and symbolic-link rejection, stale-target and directory-preview tests |
+| FR-OS-004, FR-OS-005, FR-OS-007 | Confirmed browser handoff, MPRIS and audio read-back, optional brightness, confirmed native lock with explicit uncertainty |
+| FR-SEC-005, NFR-TEST-001 | Local bounded history and clearing tests, policy and mock-adapter tests |
+
+On 2026-12-22, Linux Mint Cinnamon X11 at 2880 × 1800 physical pixels
+verified the native launch of Calculator and the disposable-window control
+sequence. Tests exercised confirmed closure of those newly created windows.
+The X11 frame verification accounts for Cinnamon's window decorations and 2×
+scaling. File tests used isolated temporary homes and Trash directories.
+All 168 offscreen automated tests and Ruff lint/format checks passed.
+Live microphone-to-Firefox launch, actual media/backlight changes, screen lock,
+and native Wayland remain manual acceptance items. Browser navigation and
+external submissions beyond approved URL/search handoff, arbitrary execution,
+power/network/Bluetooth reconfiguration, and reminders are outside the
+implemented action set.

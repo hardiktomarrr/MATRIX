@@ -12,6 +12,7 @@ from matrix.core.events import AssistantChanged
 from matrix.core.session import State
 from matrix.platform.hotkey import GlobalShortcut
 from matrix.providers.base import Status
+from matrix.tools.contracts import Outcome
 from matrix.ui.actions import Actions
 from matrix.ui.diagnostics import HealthOverlay
 from matrix.ui.full.window import FullWindow
@@ -52,6 +53,8 @@ class ModeManager(QObject):
         self.actions.health.connect(self.inspect)
         self.actions.switch.connect(self.switch)
         self.actions.stop.connect(self.stop)
+        self.actions.command.connect(self.command)
+        self.actions.confirmation.connect(assistant.resolve_confirmation)
         self.actions.talk_pressed.connect(self.talk)
         self.actions.talk_released.connect(self.release_talk)
         self.actions.mute.connect(self.mute)
@@ -91,14 +94,19 @@ class ModeManager(QObject):
         text = composer.input.text().strip()
         if not text or self.ai.busy:
             return
+        if self.command(text):
+            composer.input.clear()
+
+    def command(self, text):
         if self.microphone:
             self.microphone.stop()
         if self.assistant.submit("chat", prompt=text):
-            composer.input.clear()
             self.full.canvas.show_console()
+            return True
         else:
             self.full.canvas.message.setText("AI busy or unavailable. Check Settings.")
             self.orb.details.setText("AI busy or unavailable. Check Settings.")
+            return False
 
     def voice_switch(self, mode):
         if self.full and self.prefs.mode != mode:
@@ -151,10 +159,23 @@ class ModeManager(QObject):
                 self.orb.refresh_level()
 
     def assistant_update(self, view):
+        previous = self.ai
         self.ai = view
         self.settings.reflect(view)
         if self.full:
             self.render_ai()
+            if view.operation == "action" and (
+                previous.operation != "action" or view.action_id != previous.action_id
+            ):
+                self.full.canvas.show_console()
+            if view.action_outcome and (
+                not previous.action_outcome or view.action_id != previous.action_id
+            ):
+                self.full.canvas.log(
+                    view.action_outcome.value.capitalize() + " · " + view.action[:70]
+                )
+            if view.confirmation and not previous.confirmation:
+                self.settings.reject()
 
     def render_ai(self):
         view = self.ai
@@ -165,6 +186,7 @@ class ModeManager(QObject):
         interaction.cloud = view.cloud_active or self.weather_active
         interaction.notice = view.notice
         interaction.preview = view.answer
+        interaction.confirmation = view.confirmation
         interaction.state = State.IDLE
         interaction.task = ""
         if view.busy and view.operation == "chat":
@@ -176,10 +198,26 @@ class ModeManager(QObject):
         elif view.busy and view.operation == "test":
             interaction.state = State.EXECUTING
             interaction.task = "Testing connection…"
+        elif view.operation == "action":
+            if view.confirmation:
+                interaction.state = State.CONFIRMING
+                interaction.task = "Confirmation required"
+            elif view.busy:
+                interaction.state = State.EXECUTING
+                interaction.task = view.action
+            elif view.action_outcome in (Outcome.FAILED, Outcome.BLOCKED):
+                interaction.state = State.ERROR
         elif not view.busy and not view.local:
             if view.status == Status.REJECTED or (
                 view.operation in ("chat", "test")
-                and view.status in (Status.OFFLINE, Status.INVALID, Status.LIMITED, Status.MODEL)
+                and view.status
+                in (
+                    Status.OFFLINE,
+                    Status.UNAVAILABLE,
+                    Status.INVALID,
+                    Status.LIMITED,
+                    Status.MODEL,
+                )
             ):
                 interaction.state = State.ERROR
             elif view.operation == "chat" and view.status == Status.BLOCKED:
@@ -239,6 +277,9 @@ class ModeManager(QObject):
             interaction.preview = "Say Hey MATRIX"
         elif self.mic.state == MicState.LISTENING and self.mic.active and not view.busy:
             interaction.preview = "Listening locally…"
+        if view.confirmation:
+            interaction.state = State.CONFIRMING
+            interaction.task = "Confirmation required"
         if self.health.snapshot is not None and self.health.isVisible():
             self.health.show_health(self.health.snapshot)
         self.full.canvas.refresh()

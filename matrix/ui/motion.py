@@ -26,6 +26,7 @@ MOTION = {
     State.BLOCKED: Profile(AMBER, 2, 7, 0.014, 0.16, -0.64),
     State.ERROR: Profile(ERROR, 1, 5, 0.021, 0.23, -0.38),
 }
+MOTION[State.CONFIRMING] = MOTION[State.BLOCKED]
 AUDIO_STATES = (State.LISTENING, State.SPEAKING)
 
 

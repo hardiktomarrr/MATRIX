@@ -6,7 +6,7 @@ from matrix.platform.session import DesktopSession
 @dataclass(frozen=True, slots=True)
 class Capabilities:
     session: DesktopSession
-    # No portal or automation adapter has been verified in Phase 0.
+    # External access defaults to unavailable until a native adapter is verified.
     screen_capture: bool = False
     global_input: bool = False
     window_control: bool = False
