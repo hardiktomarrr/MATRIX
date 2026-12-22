@@ -12,7 +12,18 @@ from matrix.audio.engines import KOKORO, LUX, PIPER, voice_dir
 
 RELEASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 WHISPER = "sherpa-onnx-whisper-tiny.en"
+KWS = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 FILES = {
+    "wake": (
+        RELEASE + f"kws-models/{KWS}.tar.bz2",
+        KWS,
+        "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
+    ),
+    "vad": (
+        RELEASE + "asr-models/silero_vad.onnx",
+        "silero_vad.onnx",
+        "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+    ),
     "kokoro": (
         RELEASE + f"tts-models/{KOKORO}.tar.bz2",
         KOKORO,
@@ -90,16 +101,20 @@ def provision(name, root, source=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("models", choices=["kokoro", "piper", "lux", "evaluation"], nargs="+")
+    parser.add_argument(
+        "models", choices=["kokoro", "piper", "lux", "listening", "evaluation"], nargs="+"
+    )
     parser.add_argument("--root", type=Path, default=voice_dir())
     parser.add_argument(
         "--cache", type=Path, help="Offline downloads named after the original files"
     )
     args = parser.parse_args()
     for model in args.models:
-        group = {"lux": ["lux", "vocos"], "evaluation": ["whisper", "titanet", "utmos"]}.get(
-            model, [model]
-        )
+        group = {
+            "lux": ["lux", "vocos"],
+            "listening": ["wake", "vad", "whisper"],
+            "evaluation": ["whisper", "titanet", "utmos"],
+        }.get(model, [model])
         for name in group:
             source = args.cache / FILES[name][0].split("/")[-1] if args.cache else None
             provision(name, args.root, source)

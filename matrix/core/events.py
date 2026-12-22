@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from threading import Lock
 
 from matrix.audio.events import AudioLevel, VoiceChanged
+from matrix.audio.input_events import MicChanged, MicLevel
 from matrix.core.session import State
 from matrix.providers.base import Provider, Status
 from matrix.providers.profile import Profile
@@ -41,7 +42,15 @@ class AssistantChanged:
         return current.status
 
 
-Event = SessionStateChanged | HealthChanged | AssistantChanged | VoiceChanged | AudioLevel
+Event = (
+    SessionStateChanged
+    | HealthChanged
+    | AssistantChanged
+    | VoiceChanged
+    | AudioLevel
+    | MicChanged
+    | MicLevel
+)
 
 
 class EventBus:
@@ -62,12 +71,16 @@ class EventBus:
             AssistantChanged,
             VoiceChanged,
             AudioLevel,
+            MicChanged,
+            MicLevel,
         ):
             raise TypeError("Unsupported event")
         with self._lock:
             wake = not self._pending
             if isinstance(event, VoiceChanged):
                 self._pending.pop(AudioLevel, None)
+            if isinstance(event, MicChanged):
+                self._pending.pop(MicLevel, None)
             self._pending.pop(type(event), None)
             self._pending[type(event)] = event
         if wake:

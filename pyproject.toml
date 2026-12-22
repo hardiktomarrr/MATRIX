@@ -30,6 +30,7 @@ matrix-assistant = "matrix.app:main"
 include = ["matrix", "matrix.*"]
 
 [tool.setuptools.package-data]
+"matrix.audio" = ["wake_keywords.txt"]
 "matrix.ui" = ["fonts/*.ttf", "fonts/*.txt", "icons/*.svg"]
 
 [tool.ruff]
