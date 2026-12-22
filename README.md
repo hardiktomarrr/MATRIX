@@ -2,8 +2,8 @@
 
 MATRIX opens as a floating orb on first launch. The orb and Full Interface
 share one session. Phase 1B supports streamed text chat through Gemini,
-OpenAI-compatible endpoints and local Ollama. Voice, application launching
-and desktop automation are unavailable in this build.
+OpenAI-compatible endpoints and local Ollama. Local neural voice output is available from Settings → Voice. Application launching,
+voice input and desktop automation are pending.
 
 ## Install and run
 
@@ -41,6 +41,12 @@ The local interface works without an API key. Cloud access defaults to off.
 
 See [connection setup and troubleshooting](docs/settings-and-api-keys.md)
 for data handling, fallback rules and endpoint changes.
+
+## Local voice
+
+Install the optional local neural models and open **Settings → Voice** to preview
+the British voice and enable spoken replies. See [Local speech](docs/local-voice.md)
+for installation, engine selection and controls.
 
 ## Using the two modes
 

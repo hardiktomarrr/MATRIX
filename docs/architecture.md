@@ -49,7 +49,7 @@ Wayland session. Native Wayland behavior, live keyring operations and Python
 
 ## Delivery boundary
 
-The audio, perception, tool and memory namespaces remain reserved for later
+The perception, tool and memory namespaces remain reserved for later
 phases. Policy and action tests belong with controlled actions in SRS Phase 2.
 
 Phase 1 is split into UI and modes (1A), settings and streamed text (1B),
@@ -146,9 +146,8 @@ Only the visible view advances the clock. Reduced motion stops it entirely.
 The assistant bridge marks a pending message as thinking and streamed text
 as processing. Completion, cancellation and failed requests update the same
 interaction object. Speech and listening use the existing audio level field
-with a fast attack and a slower release. No live audio producer exists yet.
-The source-only preview uses manual input. Text tokens never stand in for
-speech levels.
+with a fast attack and a slower release. Live speech levels now arrive from the local playback worker. The source-only
+preview can use manual input. Text tokens never stand in for speech levels.
 
 Qt paints cached vector layers on an OpenGL surface when a desktop context
 can be created. The same painter supports software rendering. The dashboard
@@ -178,3 +177,12 @@ These are short local observations. The 107-test suite passed both on the
 desktop and with offscreen Qt, including mock streaming, error handling,
 a frozen software frame and shared motion across modes. Live audio, an
 external AI provider and a native Wayland session remain unverified.
+
+## Local speech integration
+
+The assistant forwards new verified reply deltas to a bounded voice controller.
+An isolated persistent inference process owns the selected model and caches its
+reference. A playback thread consumes PCM blocks and publishes lifecycle and RMS
+observations through typed Qt events. The mode manager applies speaking state
+and the existing continuous motion model handles smoothing. Mode switching
+keeps the same controller. Preferences are stored independently of credentials.

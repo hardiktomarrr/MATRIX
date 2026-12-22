@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0 · Local neural voice · 2026-12-22
+
+- Added offline Piper, Kokoro and LuxTTS CPU speech generation and voice settings.
+- Streamed new replies through bounded queues with pause, resume and stop.
+- Connected playback PCM to the shared orb motion model.
+- Added dataset review, verified model installer and measured engine comparison.
+
 ## 0.1.0 · Deep Teal redesign · 2026-12-21
 
 - Restyled both modes, chat, diagnostics and settings using the supplied palette.
