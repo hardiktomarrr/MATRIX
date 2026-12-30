@@ -30,6 +30,7 @@ class Orchestrator:
             path.with_name("primary-ai.json"),
             voice=voice,
             tools=Runtime(session, path.with_name("primary-actions.json")),
+            logger=logger,
         )
         self.session = session
         self._bus = bus

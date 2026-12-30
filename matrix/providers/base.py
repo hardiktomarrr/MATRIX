@@ -10,6 +10,8 @@ from uuid import UUID, uuid4
 
 import httpx
 
+from matrix.core.identity import system_prompt
+
 
 class Provider(StrEnum):
     GEMINI = "gemini"
@@ -111,6 +113,8 @@ class Request:
     retries: int = 2
     allow_fallback: bool = True
     context: tuple[str, str] | None = field(default=None, repr=False)
+    history: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    system: str = field(default_factory=system_prompt, repr=False)
 
     def __post_init__(self):
         if self.classification != "text" or self.media or not 0 <= self.retries <= 2:
@@ -126,18 +130,41 @@ class Request:
             )
         ):
             raise ValueError
+        if (
+            not isinstance(self.system, str)
+            or not self.system.strip()
+            or len(self.system) > 16384
+            or SECRET_PATTERN.search(self.system)
+            or type(self.history) is not tuple
+            or len(self.history) > 8
+            or any(
+                type(pair) is not tuple
+                or len(pair) != 2
+                or any(
+                    not isinstance(text, str) or not text.strip() or SECRET_PATTERN.search(text)
+                    for text in pair
+                )
+                for pair in self.history
+            )
+            or sum(len(text) for pair in self.history for text in pair) > 6000
+        ):
+            raise ValueError
 
-    def messages(self):
+    def dialogue(self):
         messages = []
-        if self.context:
+        history = self.history + (self.context,) if self.context else self.history
+        for prompt, answer in history:
             messages.extend(
                 (
-                    {"role": "user", "content": self.context[0]},
-                    {"role": "assistant", "content": self.context[1]},
+                    {"role": "user", "content": prompt},
+                    {"role": "assistant", "content": answer},
                 )
             )
         messages.append({"role": "user", "content": self.prompt})
         return messages
+
+    def messages(self):
+        return [{"role": "system", "content": self.system}, *self.dialogue()]
 
 
 class ChatAdapter(Protocol):

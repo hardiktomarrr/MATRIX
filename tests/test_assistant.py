@@ -63,7 +63,7 @@ def test_test_save_chat_restart_and_remove(tmp_path):
         assert ai.view.status == Status.CONNECTED
         assert ai.view.mask == "••••" + marker[-4:]
         assert not ai.view.transcript
-        await ai._execute("chat", None, "", "Hello")
+        await ai._execute("chat", None, "", "What is Java?")
         assert ai.view.answer == "Output from the transport"
         before = ai.view.transcript
         await ai._execute("chat", None, "", marker)
@@ -255,7 +255,7 @@ def test_speech_receives_only_new_chat_text_and_aborts_failed_stream(tmp_path):
     asyncio.run(run())
 
 
-def test_spoken_followup_uses_one_ephemeral_exchange(tmp_path):
+def test_spoken_followup_uses_shared_relevant_conversation(tmp_path):
     from matrix.providers.base import Provider
     from matrix.providers.profile import Connection, Profile
 
@@ -281,15 +281,18 @@ def test_spoken_followup_uses_one_ephemeral_exchange(tmp_path):
     ai.publish(profile=Profile().update(Connection(Options.default(Provider.OLLAMA))))
 
     async def run():
-        await ai._chat("First voice question", spoken=True)
+        await ai._chat("Explain Java functions.", spoken=True)
         await ai._chat("And the second?", spoken=True, follow=True)
-        await ai._chat("Separate typed request")
-        await ai._chat("Fresh voice question", spoken=True)
-        assert requests[0].context is None
-        assert requests[1].context == ("First voice question", "A real test stream.")
-        assert requests[2].context is None
-        assert requests[3].context is None
+        await ai._chat("Give me an example.")
+        await ai._chat("What is a kelp forest?", spoken=True)
+        assert not requests[0].history
+        assert requests[1].history == (("Explain Java functions.", "A real test stream."),)
+        assert requests[2].history == (
+            ("Explain Java functions.", "A real test stream."),
+            ("And the second?", "A real test stream."),
+        )
+        assert not requests[3].history
         assert spoken == [True, True, False, True]
-        assert "First voice question" not in ai.path.read_text()
+        assert "Explain Java functions." not in ai.path.read_text()
 
     asyncio.run(run())

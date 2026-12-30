@@ -2,12 +2,16 @@
 
 import asyncio
 import json
+import platform
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, time
 from uuid import UUID, uuid4
 
 from matrix.config import write_config
+from matrix.core.conversation import STORAGE_ERRORS, Conversation
+from matrix.memory.store import Memory
+from matrix.platform.metrics import sample
 from matrix.providers.base import SECRET_PATTERN
 from matrix.tools.contracts import (
     Confirmation,
@@ -149,6 +153,45 @@ def registry():
             verification="Browser handoff; page loading unverified",
         ),
         manifest(
+            "browser.youtube",
+            "Open YouTube",
+            "browser",
+            Impact.SENSITIVE,
+            "browser_open",
+            verification="Browser handoff; page loading unverified",
+        ),
+        manifest(
+            "browser.youtube_search",
+            "Search YouTube",
+            "browser",
+            Impact.SENSITIVE,
+            "browser_open",
+            params=(Parameter("query", maximum=300),),
+            verification="Browser handoff; page loading unverified",
+        ),
+        manifest(
+            "system.info",
+            "Read system information",
+            "system",
+            Impact.READ,
+            "system_info",
+        ),
+        manifest(
+            "memory.forget",
+            "Forget saved memory",
+            "memory",
+            Impact.DESTRUCTIVE,
+            "memory_forget",
+            params=(Parameter("topic", maximum=100),),
+        ),
+        manifest(
+            "conversation.clear",
+            "Start a new conversation",
+            "memory",
+            Impact.DESTRUCTIVE,
+            "conversation_clear",
+        ),
+        manifest(
             "system.lock",
             "Lock screen",
             "system",
@@ -222,6 +265,18 @@ def registry():
 
 
 MANIFESTS = registry()
+MODEL_TOOLS = frozenset(
+    {
+        "app.launch",
+        "browser.search",
+        "browser.open",
+        "browser.youtube",
+        "browser.youtube_search",
+        "file.list",
+        "file.open",
+        "window.list",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,16 +352,18 @@ class Runtime:
         self.desktop = desktop or Desktop(session.capabilities.session)
         self.files = files or Files()
         self.history = History(path)
+        self.memory = Memory(path.with_name("primary-memory.sqlite3"))
+        self.conversation = Conversation(path.with_name("primary-conversation.sqlite3"))
         self.clock = clock
         self.prepared = None
         self.pending = None
         self.undo = None
 
-    async def prepare(self, name, values):
+    async def prepare(self, name, values, *, proposed=False):
         if self.prepared is not None:
             raise ToolError("Another action is pending.")
         tool = MANIFESTS.get(name)
-        if not tool or tool.impact == Impact.PROHIBITED:
+        if not tool or tool.impact == Impact.PROHIBITED or (proposed and name not in MODEL_TOOLS):
             raise ToolError(
                 "That action is prohibited or unavailable. Use a supported desktop command."
             )
@@ -336,16 +393,32 @@ class Runtime:
             summary += f" — {target.original.path}"
         elif tool.capability == "browser":
             target = browser_target(action, values)
-            summary += f" — {target}"
+            if action == "youtube_search":
+                summary += f" for “{values['query']}”"
+            else:
+                summary += f" — {target}"
         elif tool.capability == "media":
             target = await self.desktop.media_target()
+        elif name == "memory.forget":
+            try:
+                target = await asyncio.to_thread(self.memory.exact, values["topic"])
+            except STORAGE_ERRORS:
+                raise ToolError("Saved memory could not be read.") from None
+            if target is None:
+                raise ToolError("No saved memory matches that topic.")
+            summary += f" — {target.topic}"
         elif "percent" in values:
             target = values["percent"]
             summary += f" — {target}%"
         if SECRET_PATTERN.search(summary) or not summary.isprintable():
             raise ToolError("The action target contains an unsafe display value.")
         plan = Plan(
-            tool, params, target, summary, "external" if tool.capability == "browser" else "local"
+            tool,
+            params,
+            target,
+            summary,
+            "external" if tool.capability == "browser" else "local",
+            proposed=proposed,
         )
         self.prepared = plan
         return plan
@@ -366,9 +439,18 @@ class Runtime:
                 "The default browser will contact this website; it may use the network."
             ),
             "browser.search": "The default browser will send the search terms to Google.",
+            "browser.youtube": "Your default browser will contact YouTube.",
+            "browser.youtube_search": "Your default browser will send the search terms to YouTube.",
             "history.clear": "The stored action history will be cleared.",
-        }[plan.manifest.name]
-        token = Confirmation(uuid4(), plan.summary, consequence, self.clock() + CONFIRM_SECONDS)
+            "memory.forget": "This saved memory will be deleted.",
+            "conversation.clear": "The current transcript and saved conversation will be cleared.",
+        }.get(plan.manifest.name, "Review the selected target before allowing this action.")
+        search_query = (
+            dict(plan.parameters)["query"] if plan.manifest.name == "browser.youtube_search" else ""
+        )
+        token = Confirmation(
+            uuid4(), plan.summary, consequence, self.clock() + CONFIRM_SECONDS, search_query
+        )
         self.pending = Pending(token, plan.id, self.session.id)
         await self._record(
             plan,
@@ -530,6 +612,15 @@ class Runtime:
             return await self._atomic_file(self.files.restore, target)
         if handler == "browser_open":
             await self.desktop.run("gio", "open", target)
+            if action in ("youtube", "youtube_search"):
+                summary = "Sent YouTube to your browser."
+                if action == "youtube_search":
+                    summary = "Sent the YouTube search to your browser. Choose a result to play."
+                return Result(
+                    Outcome.UNVERIFIED,
+                    summary,
+                    "Browser handoff accepted. Page loading unverified.",
+                )
             return uncertain("Browser request sent.")
         if handler == "media":
             return await self.desktop.media(action, target)
@@ -539,6 +630,32 @@ class Runtime:
             return await self.desktop.brightness(target)
         if handler == "screen_lock":
             return await self.desktop.lock()
+        if handler == "system_info":
+            metrics = await asyncio.to_thread(sample)
+            info = [
+                f"{platform.system()} {platform.release()} · {self.session.capabilities.session}"
+            ]
+            for label, reading in (
+                ("CPU", metrics.cpu),
+                ("Memory", metrics.ram),
+                ("Battery", metrics.battery),
+            ):
+                if reading is not None:
+                    info.append(f"{label} {reading:.0f}%")
+            return verified("\n".join(info), "Local system readings observed.")
+        if handler == "memory_forget":
+            try:
+                if await self._atomic_file(self.memory.forget, target):
+                    return verified(f"Forgot {target.topic}.", "Saved record deleted.")
+            except STORAGE_ERRORS:
+                raise ToolError("Saved memory could not be deleted.") from None
+            raise ToolError("That memory changed. Ask me to forget it again.")
+        if handler == "conversation_clear":
+            try:
+                await self._atomic_file(self.conversation.clear)
+            except STORAGE_ERRORS:
+                raise ToolError("Saved conversation could not be cleared.") from None
+            return verified("Started a new conversation.", "Saved conversation cleared.")
         if handler == "history_list":
             rows = await asyncio.to_thread(self.history.load)
             from datetime import datetime

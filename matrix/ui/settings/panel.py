@@ -5,7 +5,6 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
-    QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -33,11 +32,10 @@ def paragraph(text):
 class Settings(QDialog):
     applied = pyqtSignal(object)
 
-    def __init__(self, actions, weather, assistant, microphone=None):
+    def __init__(self, actions, assistant, microphone=None):
         super().__init__()
         self.setWindowTitle("MATRIX · Settings")
         self.resize(625, 635)
-        self.weather = weather
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 18, 20, 18)
         root.setSpacing(16)
@@ -47,7 +45,7 @@ class Settings(QDialog):
         header.addWidget(title)
         header.addStretch()
         self.cloud = QCheckBox("Allow cloud access")
-        self.cloud.setToolTip("Applies to AI and weather. Turn off to stop both immediately.")
+        self.cloud.setToolTip("Allow the selected AI provider to receive conversation text.")
         self.cloud.clicked.connect(self.change_cloud)
         header.addWidget(self.cloud)
         root.addLayout(header)
@@ -76,48 +74,6 @@ class Settings(QDialog):
         self.save_status = paragraph("The last selected mode is restored at startup.")
         interface.addWidget(self.save_status)
         interface.addStretch()
-        privacy = self.page("Privacy")
-        privacy.addWidget(
-            paragraph(
-                "Camera, screen sharing and memory are off. "
-                "Cloud access covers AI and weather. Disable it above to stop both."
-            )
-        )
-        mic_privacy = QPushButton("Microphone settings")
-        mic_privacy.clicked.connect(lambda: actions.settings.emit("Microphone"))
-        privacy.addWidget(mic_privacy)
-        privacy.addWidget(
-            paragraph(
-                "Weather & location   /   One forecast\n"
-                "Open-Meteo will receive coordinates rounded to 0.1° and your IP address. "
-                "MATRIX keeps the forecast only for this session."
-            )
-        )
-        coords = QFormLayout()
-        self.latitude = QDoubleSpinBox()
-        self.longitude = QDoubleSpinBox()
-        for field, maximum, title in [
-            (self.latitude, 90, "Latitude"),
-            (self.longitude, 180, "Longitude"),
-        ]:
-            field.setDecimals(1)
-            field.setRange(-maximum - 0.1, maximum)
-            field.setValue(field.minimum())
-            field.setSpecialValueText("Enter degrees")
-            coords.addRow(title, field)
-            field.valueChanged.connect(self._enable_request)
-        privacy.addLayout(coords)
-        self.consent = QCheckBox("Allow this cloud request to Open-Meteo")
-        self.consent.toggled.connect(self._enable_request)
-        privacy.addWidget(self.consent)
-        self.send = QPushButton("Get forecast")
-        self.send.setEnabled(False)
-        self.send.clicked.connect(self._weather)
-        privacy.addWidget(self.send)
-        self.disable = QPushButton("Disable cloud and clear weather")
-        self.disable.clicked.connect(lambda: self.change_cloud(False))
-        privacy.addWidget(self.disable)
-        privacy.addStretch()
         self.ai = ProviderPanel(assistant)
         self.tabs.addTab(self.ai, "AI Provider")
         self.voice = VoicePanel(assistant.voice)
@@ -126,13 +82,20 @@ class Settings(QDialog):
         self.voice_tabs.addTab(self.voice, "Speech output")
         self.voice_tabs.addTab(self.mic, "Microphone")
         self.tabs.addTab(self.voice_tabs, "Voice")
-        for name, message in [
-            ("Memory", "Memory is off. No transcript or activity history is saved."),
-            ("Routines", "Routine authoring and execution are unavailable."),
-        ]:
-            layout = self.page(name)
-            layout.addWidget(paragraph(message))
-            layout.addStretch()
+        memory = self.page("Memory")
+        self.memory = QCheckBox("Save recent conversations and preferences on this device")
+        self.memory.clicked.connect(self.change_memory)
+        memory.addWidget(self.memory)
+        memory.addWidget(
+            paragraph(
+                "MATRIX saves completed chats, clear preferences and verified app usage "
+                "when enabled. Say or type “Remember that…” to save a fact at any time. "
+                "Use “Forget <topic>” to remove a memory or “New conversation” to clear the chat."
+            )
+        )
+        self.memory_status = paragraph("")
+        memory.addWidget(self.memory_status)
+        memory.addStretch()
         row = QHBoxLayout()
         health = QPushButton("System health")
         health.clicked.connect(actions.health.emit)
@@ -186,20 +149,21 @@ class Settings(QDialog):
         )
         self.accept()
 
-    def _enable_request(self):
-        self.send.setEnabled(
-            self.cloud.isChecked()
-            and self.consent.isChecked()
-            and all(field.value() > field.minimum() for field in (self.latitude, self.longitude))
-        )
-
     def reflect(self, view):
         if not view.busy and not view.profile.cloud:
             self.disabling = False
         self.cloud.setChecked(view.profile.cloud and not self.disabling)
         self.cloud.setEnabled(not self.disabling and (view.profile.cloud or not view.busy))
-        self._enable_request()
         self.ai.reflect(view)
+        self.memory.setChecked(view.memory_enabled)
+        self.memory.setEnabled(not view.busy)
+        if view.operation == "memory":
+            self.memory_status.setText(view.notice)
+
+    def change_memory(self, enabled):
+        self.memory.setChecked(not enabled)
+        if not self.assistant.submit("memory", enabled):
+            self.memory_status.setText("Wait for the current operation to finish.")
 
     def change_cloud(self, enabled):
         if enabled:
@@ -210,20 +174,7 @@ class Settings(QDialog):
             self.disabling = True
             self.cloud.setChecked(False)
             self.cloud.setEnabled(False)
-            self.clear_weather()
             self.assistant.interrupt(disable=True)
-        self._enable_request()
-
-    def _weather(self):
-        if self.send.isEnabled():
-            self.weather.request(self.latitude.value(), self.longitude.value())
-            self._reset()
-            self.accept()
-
-    def _reset(self):
-        self.consent.setChecked(False)
-        for field in (self.latitude, self.longitude):
-            field.setValue(field.minimum())
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
@@ -234,11 +185,3 @@ class Settings(QDialog):
                 event.accept()
                 return
         super().keyPressEvent(event)
-
-    def reject(self):
-        self._reset()
-        super().reject()
-
-    def clear_weather(self):
-        self._reset()
-        self.weather.clear()

@@ -43,7 +43,6 @@ def test_click_drag_hover_menu(orb, qtbot):
     assert [a.text().split(" ·")[0] for a in orb.menu.actions() if not a.isSeparator()] == [
         "Switch to Full Interface",
         "Mute microphone",
-        "Privacy",
         "Settings",
         "Quit",
     ]

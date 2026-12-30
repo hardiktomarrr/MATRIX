@@ -9,7 +9,6 @@ from matrix.core.assistant import Assistant
 from matrix.core.events import AssistantChanged, SessionStateChanged
 from matrix.core.session import Session, State
 from matrix.platform.capabilities import Capabilities, DesktopSession
-from matrix.platform.metrics import Metrics
 from matrix.providers.profile import Profile
 from matrix.ui.bridge import Bridge
 from matrix.ui.desktop import DesktopWorker
@@ -22,7 +21,7 @@ def manager(qtbot, tmp_path):
     worker = DesktopWorker(tmp_path / "ui.json")
     bridge = Bridge()
     m = ModeManager(session, worker, bridge, Assistant(bridge.events, tmp_path / "ai.json"))
-    m.start(Appearance(), {}, True)
+    m.start(Appearance(), True)
     for widget in (m.orb, m.full, m.settings, m.health):
         qtbot.addWidget(widget)
     yield m
@@ -38,14 +37,14 @@ def test_switch_mid_turn(manager, state, qtbot):
     turn.state = state
     manager.orb.menu.actions()[0].trigger()
     assert manager.full.isVisible() and not manager.orb.isVisible()
-    assert manager.full.canvas.core.state == state
+    assert manager.full.core.state == state
     assert not manager.orb.core.timer.isActive()
     manager.diagnostic_state(SessionStateChanged(State.IDLE))
-    qtbot.mouseClick(manager.full.canvas.mode_button, Qt.MouseButton.LeftButton)
+    qtbot.mouseClick(manager.full.mode_button, Qt.MouseButton.LeftButton)
     assert manager.orb.isVisible() and not manager.full.isVisible()
     assert manager.orb.core.state == state
-    assert not manager.full.canvas.core.timer.isActive()
-    assert manager.full.canvas.session is manager.orb.session
+    assert not manager.full.core.timer.isActive()
+    assert manager.full.session is manager.orb.session
     assert manager.session.interaction is turn
     assert (turn.task, turn.transcript) == ("Running", "Session text")
     assert manager.desktop.pending.mode == Mode.ORB
@@ -63,7 +62,7 @@ def test_settings_and_shortcut(manager, qtbot):
     assert manager.desktop.pending == replace(
         Appearance(), mode=Mode.FULL, reduced_motion=True, high_contrast=True, scale=115
     )
-    assert not manager.full.canvas.core.timer.isActive()
+    assert not manager.full.core.timer.isActive()
     assert "Unavailable" in s.shortcut_status.text()
     manager.hotkey_pressed.emit("wrong")
     assert manager.full.isVisible()
@@ -72,74 +71,36 @@ def test_settings_and_shortcut(manager, qtbot):
     assert not manager.orb.core.timer.isActive()
 
 
-def test_restore_full_and_missing_data(manager):
+def test_full_interface_only_shows_assistant_controls(manager):
     manager.configure(Appearance(mode=Mode.FULL))
-    canvas = manager.full.canvas
-    titles = {label.text() for label in canvas.findChildren(QLabel)}
-    assert {
-        "SYSTEM STATUS",
-        "QUICK SHORTCUTS",
-        "RECENT ACTIVITY",
-        "WEATHER & LOCATION",
-        "MATRIX ASSISTANT",
-        "TASKS & REMINDERS",
-    } <= titles
-    assert [b.text() for b in canvas.nav] == [
-        "Home",
-        "Apps",
-        "Files",
-        "Media",
-        "Automation",
-        "Settings",
-    ]
-    assert manager.weather.network is None
-    manager.metrics(Metrics(12.3, 45.6, None, False))
-    assert [label.text() for label in canvas.readings] == ["12%", "46%", "Unavailable", "Link down"]
-    assert list(canvas.graph.history) == [12.3]
-    manager.metrics(Metrics())
-    assert not canvas.graph.history
-    assert all(label.text() == "Unavailable" for label in canvas.readings)
-    assert "unavailable" in canvas.weather_label.text()
-    assert not manager.full.grab().isNull()
-
-
-def test_weather_explicit_consent(manager, monkeypatch):
-    calls = []
-    monkeypatch.setattr(manager.weather, "request", lambda *args: calls.append(args))
-    s = manager.settings
-    manager.actions.settings.emit("Privacy")
-    assert not s.send.isEnabled()
-    s.latitude.setValue(12.3)
-    s.longitude.setValue(32.1)
-    assert not s.send.isEnabled()
-    s.consent.setChecked(True)
-    assert not s.send.isEnabled()
-    s.reflect(AssistantChanged(profile=Profile(cloud=True)))
-    assert s.send.isEnabled()
-    s.send.click()
-    assert calls == [(12.3, 32.1)]
-    assert not s.consent.isChecked()
-    manager.forecast("Requesting forecast…", True)
-    assert manager.session.interaction.cloud
-    s.clear_weather()
-    assert not manager.session.interaction.cloud
-    assert "unavailable" in manager.full.canvas.weather_label.text()
+    view = manager.full
+    titles = {label.text() for label in view.findChildren(QLabel)}
+    assert titles.isdisjoint(
+        {
+            "SYSTEM STATUS",
+            "QUICK SHORTCUTS",
+            "RECENT ACTIVITY",
+            "WEATHER & LOCATION",
+            "TASKS & REMINDERS",
+        }
+    )
+    assert view.console.isVisible() and view.composer.isVisible()
+    assert view.composer.mic.isVisible()
+    assert manager.settings.tabs.count() == 4
+    assert not view.grab().isNull()
 
 
 def test_header_hit_target_after_resize(manager, qtbot):
     manager.switch()
-    window = manager.full
-    window.resize(1040, 660)
-    button = window.canvas.mode_button
-    center = window.mapFromScene(button.geometry().center().toPointF())
-    qtbot.mouseClick(window.viewport(), Qt.MouseButton.LeftButton, pos=center)
+    manager.full.resize(480, 460)
+    qtbot.mouseClick(manager.full.mode_button, Qt.MouseButton.LeftButton)
     assert manager.orb.isVisible()
 
 
 def test_continuous_motion_through_tokens_and_switch(manager, qtbot):
     m = manager
     orb = m.orb.core
-    canvas = m.full.canvas.core
+    canvas = m.full.core
     assert orb.motion is canvas.motion
     m.assistant_update(AssistantChanged(operation="chat", busy=True))
     assert orb.state == State.THINKING
@@ -160,25 +121,17 @@ def test_continuous_motion_through_tokens_and_switch(manager, qtbot):
     assert not orb.timer.isActive()
 
 
-def test_core_stays_centered_on_zoom_scroll_and_transcript(manager, qtbot):
+def test_transcript_stays_above_composer_and_draft_follows_modes(manager):
     manager.configure(Appearance(mode=Mode.FULL, scale=130))
-    window = manager.full
-    canvas = window.canvas
-    window.resize(980, 650)
-    window.horizontalScrollBar().setValue(135)
-    window.verticalScrollBar().setValue(25)
-    qtbot.waitUntil(
-        lambda: canvas.core.geometry() == window.mapFromScene(window.core_rect).boundingRect()
-    )
-    before = canvas.core.geometry()
-    canvas.console_button.click()
-    assert canvas.console.isVisible() and not canvas.greeting.isVisible()
-    assert canvas.core.geometry() == before
-    assert not before.intersects(
-        window.mapFromScene(canvas.console.geometry().toRectF()).boundingRect()
-    )
-    canvas.console_button.click()
-    assert not canvas.console.isVisible() and canvas.greeting.isVisible()
+    view = manager.full
+    view.resize(480, 460)
+    assert view.core.geometry().bottom() < view.conversation.geometry().top()
+    assert view.conversation.geometry().bottom() < view.composer.geometry().top()
+    view.composer.input.setText("an unsent draft")
+    manager.switch()
+    assert manager.orb.composer.input.text() == "an unsent draft"
+    manager.switch()
+    assert view.composer.input.text() == "an unsent draft"
 
 
 def test_connection_test_and_privacy_blocked_are_distinct(manager):
@@ -204,7 +157,7 @@ def test_voice_settings_and_amplitude_survive_switch(qtbot, tmp_path):
     voice = VoiceController(bridge.events, tmp_path / "voice.json")
     ai = Assistant(bridge.events, tmp_path / "ai.json", voice=voice)
     manager = ModeManager(session, DesktopWorker(tmp_path / "ui.json"), bridge, ai)
-    manager.start(Appearance(), {}, True)
+    manager.start(Appearance(), True)
     for w in (manager.orb, manager.full, manager.settings, manager.health):
         qtbot.addWidget(w)
     voice.start()
@@ -224,7 +177,7 @@ def test_voice_settings_and_amplitude_survive_switch(qtbot, tmp_path):
         qtbot.waitUntil(lambda: session.interaction.audio_level == 0.74)
         assert manager.orb.waveform[-1] == 0.74
         manager.switch()
-        assert manager.full.canvas.core.motion.input_level == 0.74
+        assert manager.full.core.motion.input_level == 0.74
         manager.assistant_update(AssistantChanged(operation="chat", answer="Reply", busy=True))
         assert session.interaction.state == State.SPEAKING
         bridge.events.publish(VoiceChanged(VoiceEvent.PAUSED, voice.profile))
@@ -258,7 +211,7 @@ def test_microphone_status_and_level_across_modes(qtbot, tmp_path):
     manager = ModeManager(
         session, DesktopWorker(tmp_path / "ui.json"), bridge, ai, microphone=microphone
     )
-    manager.start(Appearance(), {}, True)
+    manager.start(Appearance(), True)
     for w in (manager.orb, manager.full, manager.settings, manager.health):
         qtbot.addWidget(w)
     try:
@@ -274,13 +227,13 @@ def test_microphone_status_and_level_across_modes(qtbot, tmp_path):
         qtbot.waitUntil(lambda: manager.session.interaction.audio_level == 0.6)
         assert session.interaction.state == State.LISTENING
         manager.switch()
-        assert manager.full.canvas.core.motion.input_level == 0.6
-        assert "Mic on" in manager.full.canvas.indicators.text()
+        assert manager.full.core.motion.input_level == 0.6
+        assert "Mic on" in manager.full.indicators.text()
         manager.actions.mute.emit()
         assert requests[-1].mode == InputMode.OFF
         bridge.events.publish(MicChanged())
         qtbot.waitUntil(lambda: not session.interaction.mic_active)
-        assert "Mic off" in manager.full.canvas.indicators.text()
+        assert "Mic off" in manager.full.indicators.text()
     finally:
         manager.shutdown()
         manager.deleteLater()

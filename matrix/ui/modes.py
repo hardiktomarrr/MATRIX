@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 
 from matrix.audio.events import VoiceChanged, VoiceEvent
@@ -18,7 +18,6 @@ from matrix.ui.diagnostics import HealthOverlay
 from matrix.ui.full.window import FullWindow
 from matrix.ui.orb.window import Orb
 from matrix.ui.settings.panel import Settings
-from matrix.ui.weather import Weather
 
 
 class ModeManager(QObject):
@@ -29,7 +28,6 @@ class ModeManager(QObject):
         super().__init__()
         self.session, self.desktop = session, desktop
         self.actions = Actions()
-        self.weather = Weather()
         self.assistant = assistant
         self.microphone = microphone
         self.mic = MicChanged()
@@ -40,33 +38,26 @@ class ModeManager(QObject):
         bridge.mic_changed.connect(self.mic_update)
         bridge.mic_level.connect(self.mic_level)
         bridge.voice_mode_requested.connect(self.voice_switch, Qt.ConnectionType.QueuedConnection)
-        self.weather_active = False
-        self.settings = Settings(self.actions, self.weather, assistant, microphone)
+        self.settings = Settings(self.actions, assistant, microphone)
         bridge.assistant_changed.connect(self.assistant_update)
         self.health = HealthOverlay(session)
         self.orb = Orb(session, self.actions)
         self.full = None
         self.shortcut = None
-        self.timer = QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.timeout.connect(desktop.request_sample)
         self.actions.health.connect(self.inspect)
         self.actions.switch.connect(self.switch)
         self.actions.stop.connect(self.stop)
-        self.actions.command.connect(self.command)
         self.actions.confirmation.connect(assistant.resolve_confirmation)
+        self.actions.edit_confirmation.connect(self.edit_confirmation)
         self.actions.talk_pressed.connect(self.talk)
         self.actions.talk_released.connect(self.release_talk)
         self.actions.mute.connect(self.mute)
         self.actions.settings.connect(self.open_settings)
         self.settings.applied.connect(self.configure)
         self.orb.positioned.connect(self.moved)
-        self.weather.changed.connect(self.forecast)
         bridge.health_changed.connect(self.health.show_health)
-        bridge.state_changed.connect(self.health.show_state)
         bridge.state_changed.connect(self.diagnostic_state)
         desktop.loaded.connect(self.start)
-        desktop.sampled.connect(self.metrics)
         desktop.save_failed.connect(self.unsaved)
         self.hotkey_result.connect(self.shortcut_status)
         self.hotkey_pressed.connect(self.shortcut_trigger)
@@ -76,10 +67,10 @@ class ModeManager(QObject):
         for screen in app.screens():
             screen.availableGeometryChanged.connect(self.display_changed)
 
-    def start(self, prefs, apps, writable):
+    def start(self, prefs, writable):
         self.prefs = prefs
-        self.full = FullWindow(self.session, self.actions, apps, motion=self.orb.core.motion)
-        for composer in (self.orb.composer, self.full.canvas.composer):
+        self.full = FullWindow(self.session, self.actions, motion=self.orb.core.motion)
+        for composer in (self.orb.composer, self.full.composer):
             composer.requested.connect(lambda c=composer: self.ask(c))
         self.orb.apply(prefs)
         self.full.apply(prefs)
@@ -98,15 +89,13 @@ class ModeManager(QObject):
             composer.input.clear()
 
     def command(self, text):
-        if self.microphone:
-            self.microphone.stop()
         if self.assistant.submit("chat", prompt=text):
-            self.full.canvas.show_console()
+            if self.microphone:
+                self.microphone.stop()
             return True
-        else:
-            self.full.canvas.message.setText("AI busy or unavailable. Check Settings.")
-            self.orb.details.setText("AI busy or unavailable. Check Settings.")
-            return False
+        self.session.interaction.notice = "Assistant is busy or unavailable."
+        self.refresh_visible()
+        return False
 
     def voice_switch(self, mode):
         if self.full and self.prefs.mode != mode:
@@ -126,6 +115,20 @@ class ModeManager(QObject):
         if self.microphone:
             self.microphone.configure(replace(self.mic.profile, mode=InputMode.OFF))
 
+    def edit_confirmation(self, token):
+        request = self.ai.confirmation
+        if not request or request.id != token or not request.search_query:
+            return
+        if self.full.isVisible():
+            composer = self.full.composer
+        else:
+            self.orb.confirmation_expanded = False
+            composer = self.orb.composer
+        prefix = "Search YouTube for "
+        composer.input.setText(prefix + request.search_query)
+        composer.input.setSelection(len(prefix), len(request.search_query))
+        self.assistant.resolve_confirmation(token, False)
+
     def mic_update(self, event):
         self.mic = event
         self.settings.mic.reflect(event)
@@ -140,7 +143,7 @@ class ModeManager(QObject):
             if turn.state == State.LISTENING:
                 turn.audio_level = event.level
                 self.orb.core.motion.target(turn.state, self.prefs.reduced_motion, event.level)
-                if not self.prefs.reduced_motion:
+                if self.orb.isVisible() and not self.prefs.reduced_motion:
                     self.orb.refresh_level()
 
     def voice_update(self, event):
@@ -155,7 +158,7 @@ class ModeManager(QObject):
             turn = self.session.interaction
             turn.audio_level = event.level
             self.orb.core.motion.target(turn.state, self.prefs.reduced_motion, event.level)
-            if not self.prefs.reduced_motion:
+            if self.orb.isVisible() and not self.prefs.reduced_motion:
                 self.orb.refresh_level()
 
     def assistant_update(self, view):
@@ -164,16 +167,6 @@ class ModeManager(QObject):
         self.settings.reflect(view)
         if self.full:
             self.render_ai()
-            if view.operation == "action" and (
-                previous.operation != "action" or view.action_id != previous.action_id
-            ):
-                self.full.canvas.show_console()
-            if view.action_outcome and (
-                not previous.action_outcome or view.action_id != previous.action_id
-            ):
-                self.full.canvas.log(
-                    view.action_outcome.value.capitalize() + " · " + view.action[:70]
-                )
             if view.confirmation and not previous.confirmation:
                 self.settings.reject()
 
@@ -183,7 +176,7 @@ class ModeManager(QObject):
         interaction.provider_status = view.status.value
         interaction.transcript = view.transcript
         interaction.busy = view.busy
-        interaction.cloud = view.cloud_active or self.weather_active
+        interaction.cloud = view.cloud_active
         interaction.notice = view.notice
         interaction.preview = view.answer
         interaction.confirmation = view.confirmation
@@ -265,8 +258,6 @@ class ModeManager(QObject):
                     interaction.task = self.mic.notice
         if view.operation != "chat" or not interaction.preview:
             interaction.preview = view.notice or ("Working…" if view.busy else "")
-        if view.operation == "chat" and view.local and view.answer:
-            interaction.preview = "Ollama · " + view.answer
         if not interaction.preview:
             interaction.preview = (
                 "No AI provider connected · Open AI settings"
@@ -282,8 +273,13 @@ class ModeManager(QObject):
             interaction.task = "Confirmation required"
         if self.health.snapshot is not None and self.health.isVisible():
             self.health.show_health(self.health.snapshot)
-        self.full.canvas.refresh()
-        self.orb.refresh()
+        self.refresh_visible()
+
+    def refresh_visible(self):
+        if self.full.isVisible():
+            self.full.refresh()
+        else:
+            self.orb.refresh()
 
     def inspect(self):
         if self.health.snapshot is not None:
@@ -293,8 +289,7 @@ class ModeManager(QObject):
         self.health.activateWindow()
 
     def diagnostic_state(self, event):
-        if self.full and event.state == State.IDLE:
-            self.full.canvas.log("System checks completed")
+        self.health.show_state(event)
 
     def open_settings(self, page):
         self.settings.setWindowFlag(
@@ -323,34 +318,32 @@ class ModeManager(QObject):
 
     def switch(self):
         mode = Mode.FULL if self.prefs.mode == Mode.ORB else Mode.ORB
+        source, target = (
+            (self.orb.composer, self.full.composer)
+            if mode == Mode.FULL
+            else (self.full.composer, self.orb.composer)
+        )
+        target.input.setText(source.input.text())
+        source.input.clear()
         self.prefs = replace(self.prefs, mode=mode)
         self.desktop.save(self.prefs)
         self.settings.reject()
-        self.full.canvas.log(
-            "Switched to " + ("Full Interface" if mode == Mode.FULL else "Orb Mode")
-        )
         self.show_mode()
 
     def show_mode(self):
         if self.prefs.mode == Mode.ORB:
-            self.timer.stop()
             self.full.hide()
             self.orb.restore()
-            self.orb.refresh()
-            self.orb.show()
             target = self.orb
         else:
             self.orb.hide()
-            self.full.show()
-            self.desktop.request_sample()
             target = self.full
+        target.refresh()
+        target.show()
         target.raise_()
         target.activateWindow()
-
-    def metrics(self, data):
-        if self.full.isVisible():
-            self.full.canvas.metrics(data)
-            self.timer.start(2000)
+        if target == self.full and not self.session.interaction.confirmation:
+            self.full.composer.input.setFocus()
 
     def register(self):
         if self.shortcut:
@@ -376,26 +369,13 @@ class ModeManager(QObject):
     def shortcut_status(self, key, text):
         if key == self.prefs.hotkey:
             self.settings.shortcut_status.setText(text)
-            self.full.canvas.hint.setText(f"{key}   ·   {text}" if key != "Off" else text)
 
     def unsaved(self):
         text = "Changes are temporary. Check primary-ui.json and folder permissions."
         self.settings.save_status.setText(text)
-        self.full.canvas.hint.setText(text)
         self.orb.setToolTip(text)
 
-    def forecast(self, text, active):
-        self.weather_active = active
-        self.session.interaction.cloud = active or self.ai.cloud_active
-        if self.health.snapshot is not None:
-            self.health.show_health(self.health.snapshot)
-        self.full.canvas.weather(text)
-        self.full.canvas.refresh()
-        self.orb.refresh()
-
     def stop(self):
-        if self.weather.reply is not None:
-            self.settings.clear_weather()
         listening = self.microphone.stop() if self.microphone else False
         if self.ai.busy or self.assistant.occupied():
             self.assistant.interrupt()
@@ -407,7 +387,4 @@ class ModeManager(QObject):
     def shutdown(self):
         if self.shortcut:
             self.shortcut.stop()
-        self.timer.stop()
-        if self.weather.reply is not None:
-            self.weather.clear()
         self.desktop.stop()

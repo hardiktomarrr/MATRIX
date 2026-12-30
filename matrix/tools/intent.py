@@ -2,16 +2,38 @@
 
 import re
 
+YOUTUBE = r"you\s*tube(?:\.com| dot com)?"
+YOUTUBE_OPEN = rf"(?:open|visit|launch|start|go to|pull up|bring up) (?:www\.)?{YOUTUBE}"
+YOUTUBE_QUERY = re.compile(
+    rf"(?:search(?: on)? {YOUTUBE} for|{YOUTUBE_OPEN},? (?:and |and then |then )"
+    rf"(?:play|search for|find)) (.+?)"
+    rf"(?: on (?:it|{YOUTUBE}))?$|"
+    rf"(?:play|find|look up|search for) (.+?) on {YOUTUBE}$",
+    re.I,
+)
+
 
 def parse(prompt: str):
     text = prompt.strip()
+    polite = re.match(r"^(?:can|could|would|will) you\s+", text, flags=re.I)
     if text.endswith("?"):
-        return None
-    if text.endswith(".") and not re.search(r"(?:https?://|/|~)", text):
+        if not polite:
+            return None
         text = text[:-1]
-    text = re.sub(r"^(?:please\s+|(?:can|could|would) you\s+)", "", text, flags=re.I)
-    text = re.sub(r"\s+please$", "", text, flags=re.I)
+    if text.endswith((".", "!")) and not re.search(r"(?:https?://|/|~)", text):
+        text = text[:-1]
+    if polite:
+        text = text[polite.end() :]
+    text = re.sub(r"^please,?\s+", "", text, flags=re.I)
+    text = re.sub(r",?\s+please$", "", text, flags=re.I)
     lower = text.casefold()
+    if re.fullmatch(YOUTUBE_OPEN, text, re.I):
+        return "browser.youtube", {}
+    if match := YOUTUBE_QUERY.fullmatch(text):
+        query = match[1] or match[2]
+        if query.casefold() in {"a song", "some music", "something"}:
+            return "browser.youtube", {}
+        return "browser.youtube_search", {"query": query}
     exact = {
         "list windows": ("window.list", {}),
         "list open windows": ("window.list", {}),

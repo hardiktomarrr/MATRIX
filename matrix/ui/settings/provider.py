@@ -160,8 +160,8 @@ class ProviderPanel(QWidget):
             )
         else:
             self.disclosure.setText(
-                "Only the message you send goes to the selected endpoint, "
-                "with the model ID and authentication header. No history or media is sent. "
+                "The selected endpoint receives your message, relevant earlier turns and "
+                "saved facts, and the assistant and owner names. Media stays local. "
                 "Testing sends “Reply OK.” and may use quota. Success saves the connection. "
                 "Save without testing stores an unverified key."
             )

@@ -15,6 +15,9 @@ class Code(StrEnum):
     FAILED = "diagnostics_failed"
     CRASH = "unhandled_exception"
     STOPPED = "stopped"
+    PROVIDER_FAILED = "provider_failed"
+    STORAGE_FAILED = "assistant_storage_failed"
+    ACTION_UNVERIFIED = "action_unverified"
 
 
 class RedactionFilter(logging.Filter):

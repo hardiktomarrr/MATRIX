@@ -52,7 +52,12 @@ def check_health(path: Path, capabilities: Capabilities) -> tuple[tuple[str, str
         ("Camera", "Off" if not prefs.camera else "Off · Camera adapter unavailable"),
         ("Screen sharing", "Off" if not capabilities.screen_capture else "Permission required"),
         ("AI provider", "Not configured · Cloud off"),
-        ("Memory", "Off · SQLite checked" if database else "Off · Check SQLite installation"),
+        (
+            "Memory",
+            ("Conversation storage enabled" if prefs.memory else "Explicit memories only")
+            if database
+            else "Off · Check SQLite installation",
+        ),
     ]
     for label, verified in [
         ("Screen capture", capabilities.screen_capture),

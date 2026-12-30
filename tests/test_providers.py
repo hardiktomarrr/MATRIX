@@ -58,14 +58,16 @@ def test_stream_contract(provider):
             assert r.headers["x-goog-api-key"] == marker
             assert "streamGenerateContent" in r.url.path
             assert json.loads(r.content) == {
-                "contents": [{"role": "user", "parts": [{"text": request.prompt}]}]
+                "systemInstruction": {"parts": [{"text": request.system}]},
+                "contents": [{"role": "user", "parts": [{"text": request.prompt}]}],
             }
             data = event("A") + event("B", True)
         else:
             assert r.headers["authorization"] == "Bearer " + marker
             assert r.url.path == "/v1/chat/completions"
             assert json.loads(r.content)["messages"] == [
-                {"role": "user", "content": request.prompt}
+                {"role": "system", "content": request.system},
+                {"role": "user", "content": request.prompt},
             ]
             data = (
                 b'data: {"choices":[{"delta":{"content":"A"}}]}\n\n'
@@ -257,6 +259,7 @@ def test_voice_followup_uses_chat_roles_and_no_audio(provider):
             return httpx.Response(200, json={"details": {"family": "test"}})
         body = json.loads(r.content)
         if provider == Provider.GEMINI:
+            assert body["systemInstruction"] == {"parts": [{"text": request.system}]}
             assert body["contents"] == [
                 {"role": "user", "parts": [{"text": "Prior question"}]},
                 {"role": "model", "parts": [{"text": "Prior reply"}]},
@@ -264,6 +267,7 @@ def test_voice_followup_uses_chat_roles_and_no_audio(provider):
             ]
             return httpx.Response(200, content=event("OK", True))
         assert body["messages"] == [
+            {"role": "system", "content": request.system},
             {"role": "user", "content": "Prior question"},
             {"role": "assistant", "content": "Prior reply"},
             {"role": "user", "content": "Then what?"},

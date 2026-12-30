@@ -49,6 +49,7 @@ class ConfirmationCard(QWidget):
         layout.addWidget(self.plan, 1)
         self.confirm = QPushButton("Confirm")
         self.cancel = QPushButton("Cancel")
+        self.edit = QPushButton("Edit search")
         self.confirm.setAccessibleName("Confirm selected action")
         self.cancel.setAccessibleName("Cancel selected action")
         for button, color in ((self.confirm, AMBER), (self.cancel, SOFT)):
@@ -63,12 +64,14 @@ class ConfirmationCard(QWidget):
                 QPushButton:disabled {{color:{MUTED};border-color:{LINE};}}
             """)
         buttons = QHBoxLayout()
+        buttons.addWidget(self.edit)
         buttons.addStretch()
         buttons.addWidget(self.cancel)
         buttons.addWidget(self.confirm)
         layout.addLayout(buttons)
         self.confirm.clicked.connect(lambda: self.decide(actions, True))
         self.cancel.clicked.connect(lambda: self.decide(actions, False))
+        self.edit.clicked.connect(lambda: self.decide(actions, None))
         self.hide()
 
     def display(self, request):
@@ -82,13 +85,19 @@ class ConfirmationCard(QWidget):
             )
             self.confirm.setEnabled(True)
             self.cancel.setEnabled(True)
+            self.edit.setVisible(bool(request.search_query))
+            self.edit.setEnabled(True)
             self.cancel.setFocus()
 
     def decide(self, actions, accepted):
         if self.request:
             self.confirm.setEnabled(False)
             self.cancel.setEnabled(False)
-            actions.confirmation.emit(self.request.id, accepted)
+            self.edit.setEnabled(False)
+            if accepted is None:
+                actions.edit_confirmation.emit(self.request.id)
+            else:
+                actions.confirmation.emit(self.request.id, accepted)
 
 
 class Composer(QWidget):
@@ -123,6 +132,7 @@ class Composer(QWidget):
         self.mic.setFixedWidth(36)
         self.mic.setToolTip("Microphone settings")
         self.mic.setAutoRepeat(False)
+        self._mic_state = None
         self.mic.setVisible(actions is not None)
         if actions:
             self.mic.pressed.connect(actions.talk_pressed.emit)
@@ -143,6 +153,10 @@ class Composer(QWidget):
             if turn.mic_enabled
             else "Microphone settings"
         )
+        state = hint, turn.mic_active
+        if state == self._mic_state:
+            return
+        self._mic_state = state
         self.mic.setAccessibleName(hint)
         self.mic.setToolTip(hint)
         self.mic.setIcon(icon("mic", GLOW if turn.mic_active else MUTED))

@@ -76,7 +76,6 @@ class Orb(QWidget):
         row.setSpacing(7)
         for name, tip, func in [
             ("expand", "Switch to Full Interface", actions.switch.emit),
-            ("lock", "Privacy", lambda: actions.settings.emit("Privacy")),
             ("settings", "Settings", lambda: actions.settings.emit("Interface")),
             ("stop", "Stop", actions.stop.emit),
         ]:
@@ -105,29 +104,9 @@ class Orb(QWidget):
         layout.addWidget(self.composer)
         self.confirmation = ConfirmationCard(actions)
         layout.addWidget(self.confirmation, 1)
-        self.connection = QPushButton("AI settings")
-        self.connection.clicked.connect(lambda: actions.settings.emit("AI Provider"))
-        buttons = QHBoxLayout()
-        buttons.setSpacing(4)
         self.card.setStyleSheet("QPushButton {padding:6px 5px;font-size:13px;}")
-        for title, func in [
-            ("Full Interface", actions.switch.emit),
-            ("Stop", actions.stop.emit),
-            ("Collapse", self.toggle),
-        ]:
-            button = QPushButton(title)
-            button.clicked.connect(func)
-            buttons.addWidget(button)
-            if title == "Collapse":
-                self.collapse = button
-        buttons.addWidget(self.connection)
-        layout.addLayout(buttons)
         self.card.hide()
-        self.notice = QLabel(
-            session.capabilities.notice
-            + " Screen capture, global input and window control unavailable.",
-            self,
-        )
+        self.notice = QLabel(session.capabilities.notice, self)
         self.notice.setWordWrap(True)
         self.notice.setVisible(not self.overlay)
         self.notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -135,7 +114,6 @@ class Orb(QWidget):
         self.menu.addAction("Switch to Full Interface", actions.switch.emit)
         self.mute = self.menu.addAction("Mute microphone · Already off", actions.mute.emit)
         self.mute.setEnabled(False)
-        self.menu.addAction("Privacy", lambda: actions.settings.emit("Privacy"))
         self.menu.addAction("Settings", lambda: actions.settings.emit("Interface"))
         self.menu.addSeparator()
         self.menu.addAction("Quit", actions.quit.emit)
@@ -162,13 +140,13 @@ class Orb(QWidget):
         factor = self.scale_factor
         width = max(390, round(434 * factor))
         height = round(218 * factor)
-        notice = 88 if not self.overlay else 0
+        notice = 52 if not self.overlay else 0
         self.card_height = max(
             235, min(320, self.screen().availableGeometry().height() - height - notice)
         )
         self.setFixedSize(width, height + notice + (self.card_height if self.expanded else 0))
         self.core.setGeometry(0, 0, height, height)
-        self.toolbar.setGeometry(round(326 * factor) - 83, round(174 * factor), 166, 33)
+        self.toolbar.setGeometry(round(326 * factor) - 62, round(174 * factor), 124, 33)
         self.notice.setGeometry(14, height, width - 28, notice)
         self.card.setGeometry(4, height + notice, width - 8, self.card_height - 4)
 
@@ -196,13 +174,14 @@ class Orb(QWidget):
             self.confirmation_expanded = True
             self.toggle()
         self.confirmation.display(state.confirmation)
-        self.collapse.setEnabled(not pending)
         self.console.setVisible(not pending)
         self.composer.setVisible(not pending)
         if was_pending and not pending and self.confirmation_expanded:
             self.confirmation_expanded = False
             if self.expanded:
                 self.toggle()
+        elif was_pending and not pending and self.expanded:
+            self.composer.input.setFocus()
         self.core.display(state.state, self.prefs.reduced_motion, state.audio_level)
         self.refresh_level()
         self.details.setText(
@@ -329,13 +308,10 @@ class Orb(QWidget):
         p.setPen(QColor(TEXT if self.prefs.high_contrast else MUTED))
         if interaction.mic_active:
             p.setPen(QColor(GLOW))
-        p.drawText(234, 133, f"Mic {interaction.mic_status}   ·   Cam off   ·   Screen off")
-        p.setPen(QColor(TEXT if self.prefs.high_contrast else MUTED))
+        p.drawText(234, 133, f"Mic {interaction.mic_status}")
         if interaction.cloud:
             p.setPen(QColor(GLOW))
-        p.drawText(
-            234, 151, "Cloud " + ("on" if interaction.cloud else "off") + "   ·   Memory off"
-        )
+            p.drawText(234, 151, "Cloud request active")
 
     def closeEvent(self, event):
         self.actions.quit.emit()

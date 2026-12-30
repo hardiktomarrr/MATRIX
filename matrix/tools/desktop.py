@@ -24,6 +24,7 @@ APP_ROOTS = (
 )
 APP_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,160}")
 WINDOW_ID = re.compile(r"0x[0-9a-fA-F]{8}")
+YOUTUBE_HOME = "https://www.youtube.com/"
 
 
 def verified(summary, evidence):
@@ -105,6 +106,10 @@ def installed(roots=APP_ROOTS):
 
 
 def resolve_app(name, apps):
+    if name.casefold() in {"chrome", "google chrome"}:
+        for entry in ("google-chrome", "google-chrome-stable", "com.google.Chrome"):
+            if entry in apps:
+                return apps[entry]
     if name.casefold().endswith(".desktop"):
         match = next((a for a in apps.values() if a.id.casefold() == name[:-8].casefold()), None)
         if match:
@@ -133,15 +138,6 @@ def resolve_app(name, apps):
             "Application missing or ambiguous. Use 'list apps' and its exact desktop ID."
         )
     return exact[0]
-
-
-def shortcut_apps():
-    apps = installed()
-    return {
-        role: next(apps[entry] for entry in entries if entry in apps)
-        for role, entries in ROLES.items()
-        if any(entry in apps for entry in entries)
-    }
 
 
 def probe_windows(session):
@@ -228,11 +224,19 @@ class Desktop:
             raise ToolError("The application launcher changed. Request it again.")
 
         def processes():
-            matches = set()
-            for proc in psutil.process_iter(["name", "create_time"]):
-                if proc.info["name"] == app.executable and app.executable:
-                    matches.add((proc.pid, proc.info["create_time"]))
-            return matches
+            names = {app.executable}
+            if app.id in {"google-chrome", "google-chrome-stable", "com.google.Chrome"}:
+                names.add("chrome")
+            matches = {
+                proc.pid: proc.info
+                for proc in psutil.process_iter(["name", "create_time", "ppid"])
+                if proc.info["name"] and proc.info["name"] in names
+            }
+            return {
+                (pid, info["create_time"])
+                for pid, info in matches.items()
+                if info["ppid"] not in matches
+            }
 
         def matching(windows):
             expected = {t.casefold() for t in (app.id, app.executable, app.wm_class) if t}
@@ -478,6 +482,10 @@ class Desktop:
 def browser_target(action, values):
     if action == "search":
         return "https://www.google.com/search?" + urlencode({"q": values["query"]})
+    if action == "youtube":
+        return YOUTUBE_HOME
+    if action == "youtube_search":
+        return YOUTUBE_HOME + "results?" + urlencode({"search_query": values["query"]})
     url = values["url"]
     try:
         split = urlsplit(url)

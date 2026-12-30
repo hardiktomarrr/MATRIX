@@ -49,7 +49,7 @@ Wayland session. Native Wayland behavior, live keyring operations and Python
 
 ## Delivery boundary
 
-The perception and memory namespaces remain reserved for later phases.
+The perception namespace remains reserved for later phases.
 The tool namespace implements controlled actions in SRS Phase 2.
 
 Phase 1 is split into UI and modes (1A), settings and streamed text (1B),
@@ -200,9 +200,9 @@ and require explicit retry. Profile writes run on the worker.
 MicChanged and MicLevel snapshots are independently coalesced by the existing
 EventBus. Both UI modes project one shared interaction state. Recognized text
 is submitted directly to the existing thread-safe assistant admission method
-only after a successful local command capture. Role-structured follow-up context
-is limited to one bounded previous successful exchange for the same provider
-identity. Exact UI mode switches use a separate typed Qt signal and local
+only after a successful local command capture. Text and microphone turns now
+share the role-structured conversation service described below. Exact UI mode
+switches use a separate typed Qt signal and local
 stop uses the existing interrupt path. During generation/playback, input is
 closed unless the user explicitly opts into the dedicated stop detector.
 No raw audio enters the provider abstraction or persisted preferences.
@@ -215,9 +215,9 @@ tests. Consequential-tool spoken transparency is supplied by the Phase 2 runtime
 
 Direct typed and recognized speech inputs enter the same assistant admission
 path. An explicit local command grammar derives one structured plan before
-provider routing. All other requests retain the existing text-provider path.
-Provider replies, transcripts, filenames, and window titles are untrusted
-display data. They are never passed back into the command interpreter.
+provider routing. Display text, transcripts, filenames and window titles
+stay outside the command interpreter. The separate model selector uses
+structured proposals and local validation.
 
 Each registered manifest declares parameter schema, capability, supported
 session types, impact, preconditions, deadline, verification, handler and
@@ -251,7 +251,7 @@ requests, target values, credentials and audio. A high-impact action requires
 the pending and approving decisions to be recorded before dispatch, with a
 confirmed history-clear command as the recovery path for a damaged history.
 The history is bounded to 100 entries and a 30-day window, pruned on writes.
-The full memory and routine audit view remains a later milestone.
+The routine audit view remains a later milestone.
 
 | SRS | Phase 2 evidence |
 | --- | --- |
@@ -274,3 +274,41 @@ and native Wayland remain manual acceptance items. Browser navigation and
 external submissions beyond approved URL/search handoff, arbitrary execution,
 power/network/Bluetooth reconfiguration, and reminders are outside the
 implemented action set.
+
+## Personal assistant intelligence
+
+| Phase | Implementation |
+| --- | --- |
+| Owner identity and prompts | `core/identity.py` loads the packaged `core/owner.json` and the optional profile override. `providers/base.py` builds role-structured messages. Gemini uses its system-instruction field, and Ollama and OpenAI-compatible providers use a system message. Connection probes, fallback, chat and tool selection share the same prompt builder. |
+| Conversation | `core/conversation.py` holds six recent exchanges and up to eighteen compact excerpts. It selects context by destination, topic and follow-up, and caps the recent context sent to a provider at 6,000 characters. SQLite restores recent completed exchanges when enabled in `ui/settings/panel.py`. |
+| Long-term memory | `memory/store.py` stores facts with normalized topics, categories, origin and revision. Relevant facts are selected locally, explicit updates replace an existing topic, and deletes require confirmation tied to the observed revision. `memory/database.py` opens private SQLite databases for both stores. |
+| Intent and actions | `core/intent.py` identifies local greetings, identity and memory requests, controls and conversation. `tools/intent.py` handles explicit commands. All model proposals come from a small allowlist and require the existing trusted confirmation. `tools/runtime.py` validates targets, dispatches registered actions and reports observations. `tools/desktop.py` resolves Chrome to an installed Google Chrome launcher. |
+| Voice and diagnostics | `core/assistant.py` runs one flow for typed and transcribed text. It forwards local replies and verified action outcomes to the existing speech service. The listening and playback workers still drive orb states. `core/orchestrator.py` supplies the existing redacted diagnostic logger. |
+
+Explicit memory uses a separate database from conversation history and works
+with automatic storage off. Conversation summaries are extractive and do
+not call a provider. The owner profile is included in every model request.
+Local greetings and owner identification require no model request.
+
+The regression suite covers provider request roles, personalized offline
+replies, Java follow-ups, restoration, memory updates and confirmation, and
+Chrome success and failure paths. The installed-model test uses synthesized
+speech to exercise local recognition and the shared assistant route.
+A native X11 run on 2026-12-29 observed a new Chrome process through the
+desktop runtime. Two isolated Qt application launches verified saving DeTix
+on the first run and recalling it on the next.
+
+## Focused assistant interface
+
+The full view uses native Qt layout widgets for the shared orb, transcript,
+composer, action confirmation and settings. Only the visible view renders
+streaming updates, and an unsent draft follows mode switches. The desktop
+worker handles appearance persistence. System metrics are sampled when the
+user asks for system information. The weather feature has no live UI entry
+point.
+
+Typed and spoken YouTube commands use deterministic routing. The existing
+browser runtime shows the destination or search terms, then hands the
+approved address to the default browser. A browser confirmation can be
+accepted while its spoken prompt is still playing. The app records the
+handoff and leaves playback selection to the browser.

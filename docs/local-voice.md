@@ -82,11 +82,11 @@ Open **Settings → Voice → Microphone** and select a mode.
 
 In wake mode, the default follow-up option opens a new eight-second listening
 window after the reply. Speak another question without repeating the wake
-phrase. One previous successful spoken question and answer (maximum 2,048
-characters each) may be sent as text context to the same provider/model/endpoint.
-Typed requests and fresh wake requests do not use that context. Disable the
-follow-up option to require a wake phrase for each request. No context is
-written to disk.
+phrase. The recognized text enters the same router as a typed message.
+Relevant completed conversation turns can accompany requests to the same
+provider endpoint. Disable the follow-up option to require a wake phrase
+for each request. Enable session restoration in Settings → Memory to save
+completed exchanges locally.
 
 Select an available AI provider to receive answers. With cloud off, a
 compatible installed local Ollama model is needed for fully offline reasoning.

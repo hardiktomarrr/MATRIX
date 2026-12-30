@@ -41,6 +41,19 @@ def local(tmp_path):
         ("Set volume to 40 percent", "volume.set", {"percent": 40}),
         ("Focus Firefox window", "window.focus", {"window": "Firefox"}),
         ("Search the web for Linux Mint", "browser.search", {"query": "Linux Mint"}),
+        ("Open YouTube.", "browser.youtube", {}),
+        ("Could you open You Tube?", "browser.youtube", {}),
+        ("Play a song on YouTube.", "browser.youtube", {}),
+        (
+            "Open YouTube and play Java & Linux tutorials on it.",
+            "browser.youtube_search",
+            {"query": "Java & Linux tutorials"},
+        ),
+        (
+            "Search YouTube for Python functions.",
+            "browser.youtube_search",
+            {"query": "Python functions"},
+        ),
         ("run rm -rf /", "policy.prohibited", {}),
     ],
 )
@@ -71,6 +84,7 @@ def test_schema_and_platform_gate(local):
         assert tool.schema["additionalProperties"] is False
         assert tool.timeout > 0 and tool.verification and tool.preconditions
     assert parse("Explain how to open Firefox") is None
+    assert parse("How do I open YouTube?") is None
 
 
 def test_confirmation_bound_to_plan_and_single_use(local):
@@ -191,6 +205,9 @@ def test_browser_url_and_confirmation(local):
         for url in ("file:///etc/passwd", "https://user:pass@example.com", "javascript:alert(1)"):
             with pytest.raises(ToolError):
                 browser_target("open", {"url": url})
+        assert browser_target("youtube_search", {"query": "PyQt & signals"}) == (
+            "https://www.youtube.com/results?search_query=PyQt+%26+signals"
+        )
         plan = await runtime.prepare("browser.search", {"query": "Mint desktop"})
         token = await runtime.request_confirmation(plan)
         assert "Mint+desktop" in token.summary and "Google" in token.consequence
@@ -418,27 +435,6 @@ def test_history_clear_can_recover_invalid_history(local):
         assert runtime.history.load() == []
 
     asyncio.run(run())
-
-
-def test_shortcut_launch_uses_the_displayed_desktop_entry(qtbot):
-    from PyQt6.QtWidgets import QPushButton
-
-    from matrix.ui.actions import Actions
-    from matrix.ui.full.window import Dashboard
-
-    session = Session(Capabilities(DesktopSession.UNKNOWN))
-    app = Application("Text Editor", "org.x.editor", None, "xed", "Xed", (1, 2, 3, 4))
-    actions = Actions()
-    commands = []
-    actions.command.connect(commands.append)
-    dashboard = Dashboard(session, actions, {"code": app})
-    qtbot.addWidget(dashboard)
-    dashboard.show()
-    shortcuts = [b for b in dashboard.findChildren(QPushButton) if b.toolTip() == app.name]
-    assert len(shortcuts) == 2
-    for button in shortcuts:
-        button.click()
-    assert commands == ["Launch org.x.editor.desktop"] * 2
 
 
 def test_screen_lock_requires_confirmation_and_observed_lock(local):

@@ -1,10 +1,11 @@
 # MATRIX for Linux Mint
 
 MATRIX opens as a floating orb on first launch. The orb and Full Interface
-share one session. Phase 1B supports streamed text chat through Gemini,
-OpenAI-compatible endpoints and local Ollama. Local microphone input, wake-word detection, speech recognition and neural voice output
-are available from Settings → Voice. Phase 2 adds controlled local desktop actions,
-trusted confirmations and verified or explicitly qualified outcomes.
+share one session. MATRIX recognizes its configured owner, Hardik Tomar, and
+shares conversation context and memory across text and voice. It streams
+answers through Gemini, OpenAI-compatible endpoints or local Ollama. Local
+microphone input and speech output are available from Settings → Voice.
+Desktop actions report the result observed by the Linux runtime.
 
 ## Install and run
 
@@ -39,13 +40,28 @@ requires `brightnessctl` and an accessible backlight.
 2. Choose **Test connection**. The short test may consume provider quota.
    A successful test selects the provider and saves its settings. **Save**
    also lets you store a connection without verifying it.
-3. Close Settings and click the orb or use the dashboard's Assistant panel.
+3. Close Settings and click the orb or use the full assistant window.
    Type a message and press Enter. The session transcript follows mode changes.
-   Typed requests send only the new message. **Stop** or Escape interrupts a
-   pending response. Use **Transcript** to reopen a hidden dashboard transcript.
+   The provider receives the current message and relevant context from the
+   same destination. **Stop** or Escape interrupts a pending response.
+   The transcript is visible in the full window and the expanded orb.
 
 See [connection setup and troubleshooting](docs/settings-and-api-keys.md)
 for data handling, fallback rules and endpoint changes.
+
+## Personal memory
+
+Try “Hello Matrix,” “Who am I?” or “Who are you?” These work offline.
+“Remember that DeTix is my blockchain ticket-booking project” saves a local
+fact. “What is DeTix?” recalls it after a restart. Use “Remember DeTix: …” to
+update the same topic, “List memories” to see recent facts, and “Forget DeTix”
+to remove it after confirming.
+
+Turn on **Settings → Memory → Save recent conversations and preferences on
+this device** to restore recent completed conversations after a restart and
+learn clear preferences and verified app usage. Automatic storage starts
+off. Explicitly saved facts work in either mode. “New conversation” clears
+the transcript and saved chat context after confirmation.
 
 ## Local voice
 
@@ -59,9 +75,9 @@ Install the optional local neural models once.
 
 Connect an AI provider as above, then open **Settings → Voice → Microphone**.
 Choose **Wake word** and say “Hey MATRIX, what time is it?” Voice requests are
-transcribed offline and their replies are spoken locally. The selected AI provider
-supplies the actual answer. Wake mode can reopen an eight-second follow-up window
-with one previous spoken exchange as context. Local Ollama supports fully local
+transcribed offline and their replies are spoken locally. Wake mode can reopen
+an eight-second follow-up window. Speech and text share relevant conversation
+context. Local Ollama supports fully local
 reasoning if a compatible model is installed. See [Local speech](docs/local-voice.md)
 for microphone modes, device troubleshooting and privacy details.
 
@@ -72,12 +88,12 @@ handled locally and work without an AI provider.
 
 | Action | Example request |
 | --- | --- |
-| Applications | Open Firefox; List apps; Launch music |
+| Applications | Open Chrome; Open Firefox; List apps; Launch music |
 | X11 windows | List windows; Focus Firefox; Minimize Firefox; Maximize Firefox; Restore Firefox; Snap left Firefox; Close Firefox |
 | Files | List files in Downloads; Open folder Documents; Delete Downloads/example.txt; Undo last deletion |
 | Media and audio | Pause media; Resume media; Next track; Previous track; Set volume to 40%; Mute volume; Unmute volume |
-| Brightness and lock | Set brightness to 60%; Lock screen |
-| Browser | Open https://example.org; Search the web for Linux Mint |
+| System | System information; Set brightness to 60%; Lock screen |
+| Browser | Open YouTube; Search YouTube for Java tutorials; Open https://example.org |
 | Action history | Action history; Clear action history |
 
 Use **List apps** for exact installed system desktop IDs. If several windows
@@ -86,8 +102,9 @@ the dock launch the same registered actions. Media commands require a single
 active MPRIS-compatible player.
 
 Closing a window, moving an item to Trash, locking the screen, opening a web
-address or search, and clearing action history require an explicit **Confirm**
-or **Cancel** click in either mode. The action card shows its exact target and
+address or search, forgetting a memory, clearing history, and model-selected
+actions require an explicit **Confirm** or **Cancel** click in either mode.
+The action card shows its exact target and
 consequences and expires after 45 seconds. Escape or **Stop** cancels a pending
 action. Spoken requests announce consequential plans and results locally.
 Confirmations use trusted UI controls, including keyboard access, and remain
@@ -100,10 +117,12 @@ selected folder, using a same-filesystem move. The last verified Trash operation
 can be undone in the current session if the original location remains vacant.
 Hidden paths, symbolic-link targets, traversal and overwriting are rejected.
 
-Browser commands hand the approved address to the system browser. Web search
-uses Google and discloses the exact search address before confirmation.
-An accepted handoff is reported as unverified until a reliable observation
-exists. General chat stays within the selected provider's text interface.
+Browser commands hand the approved address to the system browser. Say or
+type **“Open YouTube”** to open the site, or **“Play [title] on YouTube”** to
+open search results and choose a video in the browser. The confirmation shows
+the destination or search terms. Use **Edit search** if the microphone
+misheard the title. General chat stays within the selected provider's text
+interface.
 Arbitrary shell commands, software installation, external submissions,
 downloads and privilege escalation are unavailable.
 
@@ -120,24 +139,19 @@ in the active transcript. History retains up to 100 recent entries within a
 - Choose **Switch to Full Interface** in the menu. Return with **Orb Mode**
   in the header. On X11, **Ctrl+Alt+M** switches either way when registration
   succeeds. Settings shows the registration result and alternate combinations.
+- The full window keeps the conversation, microphone and Stop control in one
+  view. A draft follows you when you switch to the orb.
 - Open **Settings** from either mode or press Ctrl+comma. The Interface tab
   offers mode, scale, contrast and motion controls. Apply saves the choice.
   The last selected mode returns at startup. Access diagnostics with
-  **System health** or the dashboard's **Health** button.
-- The dashboard shows local CPU and memory usage, available battery and audio
-  data and network link state. A link does not prove internet access.
-  Volume requires `pactl`. Shortcuts launch recognized installed applications.
-  The dock's power button presents a screen-lock confirmation. The reminder
-  scheduler remains unavailable.
-- **Privacy** offers one forecast for coordinates you provide. Escape or
-  **Stop** cancels a pending forecast. **Disable cloud and clear weather**
-  clears the result. Quit from the orb menu or close the dashboard.
+  **System health**. Ask **“System information”** for local CPU, memory and
+  battery readings. Quit from the orb menu or close the full window.
 
 ## Deep Teal and motion
 
 The two modes share the same breathing core. While MATRIX waits for text, the
 rings draw closer and brighten. They spread as the response streams and ease
-back to idle when it ends. **Transcript** replaces the greeting under the orb.
+back to idle when it ends. Click the floating orb to expand its transcript.
 **Settings → Interface → Reduce motion** freezes movement while keeping state
 and privacy indicators visible.
 
@@ -147,7 +161,7 @@ are needed at runtime. Qt uses the same artwork with OpenGL or software painting
 
 ## Permissions and checks
 
-- Microphone, camera, screen sharing, memory and cloud default to off. Startup never
+- Microphone, camera, screen sharing, automatic memory and cloud default to off. Startup never
   sends a provider request or opens a keyring collection. Only an explicitly saved
   Wake word mode opens the microphone automatically at subsequent launches.
 - Secret Service detection checks the D-Bus name owner. If unavailable, check

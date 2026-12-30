@@ -18,11 +18,12 @@ it before entering a key. HTTPS is required except for explicit IPv4 loopback.
 URLs containing credentials, query strings or fragments are rejected. Remove
 the old key before changing the endpoint. A new endpoint requires fresh consent.
 
-**Allow cloud access** controls AI and weather across both modes. Text is the
+**Allow cloud access** controls AI requests across both modes. Text is the
 only supported AI data class. Audio, camera and screen controls stay disabled.
 Testing a cloud connection requires the global switch, Text permission and
 the disclosure checkbox. The request includes authentication, the model and
-the short prompt “Reply OK.” A successful text stream saves the connection.
+the short prompt “Reply OK” and MATRIX's identity instructions. A successful
+text stream saves the connection.
 A failed first test leaves the key unsaved. Choose **Save** to retain an
 unverified key. A rejected key stays paused until a successful retest.
 Hold **Hold to show** to reveal a newly entered value for at most five seconds.
@@ -32,12 +33,14 @@ disconnects the provider. It does not revoke the key at the provider.
 
 ## Chat and recovery
 
-Typed and fresh spoken requests send only the current message. In Wake word
-mode, the optional eight-second voice follow-up can send one preceding
-successful spoken question and reply as text context to the same provider/model/endpoint.
-The visible transcript is a bounded session history, cleared on exit.
-The model receives no desktop tools, raw audio, other media or profile fields. Switching modes preserves the stream.
-Turning cloud access off cancels active cloud work and clears weather.
+Text and speech use one router. A model request includes MATRIX's identity,
+the configured owner's name, the current message, and relevant recent
+exchanges or excerpts from the same provider endpoint. It may also include
+up to three relevant saved facts. The provider sees only text. For supported
+ambiguous requests, it can suggest a tool from a limited list. The desktop
+shows the resolved target and requires confirmation before executing that
+proposal. Switching interfaces preserves the stream.
+Turning cloud access off cancels active cloud AI requests.
 Cancellation cannot retract information already sent.
 
 | Status | Next action |
@@ -66,8 +69,8 @@ is missing or relative, `~/.config/matrix/primary.json`. The only permitted fiel
 are boolean permissions for `microphone`, `camera`, `screen`, `memory` and `cloud`.
 Missing values default to false. The legacy cloud field does not grant network
 access. Microphone mode, follow-up and optional spoken interruption are stored
-in the adjacent primary-mic.json. Neither raw microphone data nor voice
-context is saved. The global switch is stored in the adjacent `primary-ai.json` along
+in the adjacent `primary-mic.json`. Raw microphone data stays in process
+memory. The global switch is stored in the adjacent `primary-ai.json` along
 with the active provider, models, base URL, timeouts, text and disclosure
 settings, keyring reference flags, last check and authentication pause.
 This file contains no key material. A malformed AI profile disables AI
@@ -87,16 +90,6 @@ identifier is a hash of the Qt screen identity. The file follows the same privat
 write policy. Invalid UI files are preserved, and changes remain temporary until
 the issue is corrected. To reset appearance, close MATRIX and move this one file
 aside. The permission file remains unchanged.
-
-No location is detected. The Privacy tab requires global cloud access, coordinates and consent
-for one HTTPS request to [Open-Meteo](https://open-meteo.com/en/docs). The
-service sees the request IP and coordinates rounded to one decimal place.
-The response supplies current conditions and five daily high/low pairs.
-The dashboard keeps this snapshot until cleared or closed. No automatic refresh,
-geolocation lookup or persistent weather cache is used. Requests time out after
-seven seconds and redirects are refused. Cancelling cannot retract information
-already sent. Weather data is attributed to Open-Meteo under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Secret Service
 
@@ -119,3 +112,20 @@ Test scans use a new random marker on each run. Only transient process
 memory and private pipes carry the key between the form, Secret Service
 and the authenticated request. The helper uses a 20-second timeout. No
 credential is passed on the command line or through environment variables.
+
+## Owner and memory storage
+
+The bundled owner profile identifies Hardik Tomar as MATRIX's primary owner.
+An optional `primary-owner.json` in the profile directory can override the
+display names using the string fields `full_name` and `given_name`. The
+owner profile provides conversational identity. Linux permissions and the
+app's confirmation controls authorize desktop operations.
+
+`primary-memory.sqlite3` holds explicitly saved facts and any observations
+made with automatic storage enabled. `primary-conversation.sqlite3` holds
+completed model exchanges when **Settings → Memory** enables restoration.
+The databases use owner-only permissions and are created on the first saved
+entry. Disabling automatic storage pauses new disk writes to conversation
+history and automatic memories. Explicit recall and memory commands remain
+available. “New conversation” clears the saved chat after confirmation.
+“Forget <topic>” removes a saved fact after confirmation.

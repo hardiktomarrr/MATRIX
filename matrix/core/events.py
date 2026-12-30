@@ -37,6 +37,7 @@ class AssistantChanged:
     confirmation: Confirmation | None = None
     action_outcome: Outcome | None = None
     undo_available: bool = False
+    memory_enabled: bool = False
 
     @property
     def status(self):

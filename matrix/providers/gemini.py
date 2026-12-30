@@ -9,13 +9,14 @@ class Gemini:
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent"
         )
         payload = {
+            "systemInstruction": {"parts": [{"text": request.system}]},
             "contents": [
                 {
                     "role": "model" if m["role"] == "assistant" else "user",
                     "parts": [{"text": m["content"]}],
                 }
-                for m in request.messages()
-            ]
+                for m in request.dialogue()
+            ],
         }
         async with client.stream(
             "POST", url, params={"alt": "sse"}, headers={"x-goog-api-key": key}, json=payload

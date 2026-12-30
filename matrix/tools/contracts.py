@@ -95,10 +95,11 @@ class Plan:
     summary: str
     classification: str = "local"
     id: UUID = field(default_factory=uuid4)
+    proposed: bool = False
 
     @property
     def requires_confirmation(self):
-        return self.manifest.impact in (Impact.SENSITIVE, Impact.DESTRUCTIVE)
+        return self.proposed or self.manifest.impact in (Impact.SENSITIVE, Impact.DESTRUCTIVE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,7 @@ class Confirmation:
     summary: str
     consequence: str
     expires: float
+    search_query: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True, slots=True)

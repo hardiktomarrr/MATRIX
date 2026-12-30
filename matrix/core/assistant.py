@@ -6,14 +6,19 @@ from pathlib import Path
 from threading import Lock
 from time import monotonic, time
 
+from matrix.config import load_preferences, save_preferences
+from matrix.core.conversation import STORAGE_ERRORS, Conversation, scope_for
 from matrix.core.events import AssistantChanged, EventBus
+from matrix.core.identity import DEFAULT_OWNER, Owner, system_prompt
+from matrix.core.intent import SELECT_TOOL, Intent, model_command, route
+from matrix.memory.store import Fact, InvalidMemory, Memory, draft
 from matrix.providers.base import SECRET_PATTERN, Failure, Provider, Request, Status
 from matrix.providers.profile import Connection, Profile
 from matrix.providers.registry import Registry
 from matrix.security.keyring import SecretUnavailable
+from matrix.security.redaction import Code
 from matrix.security.vault import access
 from matrix.tools.contracts import Outcome, Result, ToolError
-from matrix.tools.intent import parse
 
 MESSAGES = {
     Status.MISSING: "No AI provider connected. Open AI settings to connect one.",
@@ -29,14 +34,27 @@ MESSAGES = {
 
 class Assistant:
     def __init__(
-        self, bus: EventBus, path: Path, *, registry=None, vault=access, voice=None, tools=None
+        self,
+        bus: EventBus,
+        path: Path,
+        *,
+        registry=None,
+        vault=access,
+        voice=None,
+        tools=None,
+        logger=None,
     ):
         self.bus = bus
         self.path = path
+        self.owner = DEFAULT_OWNER
+        self.preferences_path = path.with_name("primary.json")
+        self.conversation = Conversation(path.with_name("primary-conversation.sqlite3"))
+        self.memory = Memory(path.with_name("primary-memory.sqlite3"))
         self.registry = registry or Registry()
         self.vault = vault
         self.voice = voice
         self.tools = tools
+        self.logger = logger
         self._action_active = False
         self._approval = None
         self.view = AssistantChanged()
@@ -50,13 +68,24 @@ class Assistant:
         self._read_only = False
         self._cancel = False
         self._interrupt_sent = False
-        self._voice_context = None
 
     def publish(self, **changes):
         self.view = replace(self.view, **changes)
         self.bus.publish(self.view)
 
+    def _log(self, code):
+        if self.logger:
+            self.logger.warning(code)
+
     async def open(self):
+        try:
+            self.owner = await asyncio.to_thread(
+                Owner.load, self.path.with_name("primary-owner.json")
+            )
+        except (ValueError, OSError):
+            self.view = replace(
+                self.view, notice="Invalid primary-owner.json. Using bundled owner."
+            )
         try:
             profile = await asyncio.to_thread(Profile.load, self.path)
             # A previous successful check is historical, not proof of connectivity now.
@@ -67,6 +96,19 @@ class Assistant:
         except (ValueError, OSError):
             self._read_only = True
             self.view = replace(self.view, notice="Check primary-ai.json. AI settings unavailable.")
+        try:
+            prefs = await asyncio.to_thread(load_preferences, self.preferences_path)
+            self.conversation.enabled = prefs.memory
+            if prefs.memory:
+                await asyncio.to_thread(self.conversation.restore)
+            self.view = replace(
+                self.view,
+                memory_enabled=prefs.memory,
+                transcript=self.conversation.transcript() if prefs.memory else self.view.transcript,
+            )
+        except (*STORAGE_ERRORS, ValueError):
+            self._log(Code.STORAGE_FAILED)
+            self.view = replace(self.view, notice="Saved conversation history could not be loaded.")
         with self._lock:
             self._loop = asyncio.get_running_loop()
         self.publish(operation="ready")
@@ -78,13 +120,16 @@ class Assistant:
     def submit(self, operation, options=None, *, secret="", prompt="", spoken=False, follow=False):
         """Direct call from the UI. No credential-bearing signal or command queue."""
         with self._lock:
-            local_action = (
-                operation == "chat"
-                and self.tools
-                and isinstance(prompt, str)
-                and len(prompt) <= 8192
-                and parse(prompt) is not None
-            )
+            local_action = False
+            if self._read_only and operation == "chat" and isinstance(prompt, str):
+                if len(prompt) <= 8192:
+                    intent = route(prompt, follow=follow, spoken=spoken)
+                    local_action = (self.tools and intent.command) or intent.intent in {
+                        Intent.GREETING,
+                        Intent.IDENTITY,
+                        Intent.MEMORY_SAVE,
+                        Intent.MEMORY_RETRIEVAL,
+                    }
             if self._busy or not self._loop or (self._read_only and not local_action):
                 return False
             self._busy = True
@@ -157,8 +202,6 @@ class Assistant:
 
     async def _execute(self, operation, options, secret, prompt, spoken=False, follow=False):
         previous_transcript = self.view.transcript
-        if operation != "chat":
-            self._voice_context = None
         self.publish(
             busy=True,
             operation=operation,
@@ -174,6 +217,8 @@ class Assistant:
                 self.publish(notice="Cloud enabled. Each provider requires consent.")
             elif operation == "chat":
                 await self._chat(prompt, spoken=spoken, follow=follow)
+            elif operation == "memory":
+                await self._memory_setting(options)
             elif operation != "disable":
                 await self._settings(operation, options, secret)
         except asyncio.CancelledError:
@@ -183,6 +228,7 @@ class Assistant:
             else:
                 self.publish(notice=notice)
         except Failure as failure:
+            self._log(Code.PROVIDER_FAILED)
             self.publish(notice=MESSAGES[failure.status])
             self._speak_error(spoken, MESSAGES[failure.status])
         except SecretUnavailable:
@@ -215,6 +261,19 @@ class Assistant:
                         self._disable = False
                         self._task = None
             self.publish(busy=False, cloud_active=False)
+
+    async def _memory_setting(self, enabled):
+        if type(enabled) is not bool:
+            return
+        prefs = await asyncio.to_thread(load_preferences, self.preferences_path)
+        await asyncio.to_thread(
+            save_preferences, self.preferences_path, replace(prefs, memory=enabled)
+        )
+        self.conversation.enabled = enabled
+        self.publish(
+            memory_enabled=enabled,
+            notice="Conversation storage enabled." if enabled else "Conversation storage paused.",
+        )
 
     async def _read(self, opt):
         self._reading = True
@@ -267,7 +326,18 @@ class Assistant:
         tested = operation == "test"
         if tested:
             try:
-                await self._stream(Request(opt, "Reply OK.", allow_fallback=False), key, test=True)
+                await self._stream(
+                    Request(
+                        opt,
+                        "Reply OK.",
+                        allow_fallback=False,
+                        system=system_prompt(
+                            self.owner, task="Connection test. Reply with OK only."
+                        ),
+                    ),
+                    key,
+                    test=True,
+                )
             except Failure as failure:
                 if not previous.stored:
                     # A failed first test records only non-secret status. The user
@@ -321,18 +391,23 @@ class Assistant:
             async for part in self.registry.stream(request, key, cloud=self.view.profile.cloud):
                 if self._cancel:
                     raise asyncio.CancelledError
+                answer += part
+                if test and len(answer) > 2048:
+                    raise Failure(Status.INVALID)
                 if not test:
-                    answer += part
                     if turn:
                         self.voice.feed(turn, part)
                     if monotonic() - last > 0.04:
                         self.publish(answer=answer, transcript=start + answer)
                         last = monotonic()
+            if not answer.strip():
+                raise Failure(Status.INVALID)
             if not test:
                 self.publish(answer=answer, transcript=start + answer)
                 if turn:
                     self.voice.feed(turn, "", final=True)
                     turn = None
+            return answer
         finally:
             if turn:
                 self.voice.stop(turn)
@@ -343,36 +418,40 @@ class Assistant:
         if spoken and self.voice and not self._cancel:
             self.voice.speak_notice(notice)
 
-    @staticmethod
-    def _context_identity(opt):
-        return opt.provider, opt.model, opt.base_url
-
-    def _remember_voice(self, spoken, opt, prompt, key):
-        if spoken and self.view.answer:
-            pair = (prompt, self.view.answer)
-            if all(
-                len(t) <= 2048 and not SECRET_PATTERN.search(t) and (not key or key not in t)
-                for t in pair
-            ):
-                self._voice_context = (self._context_identity(opt), pair)
-
     async def _chat(self, prompt, *, spoken=False, follow=False):
+        if self._cancel:
+            raise asyncio.CancelledError
         if self.voice:
             self.voice.stop()
         profile = self.view.profile
         conn = profile.get()
         opt = conn.options
-        previous = self._voice_context if spoken and follow else None
-        self._voice_context = None
         self.publish(answer="", local=opt.local)
-        if not prompt.strip() or len(prompt) > 8192 or SECRET_PATTERN.search(prompt):
+        if (
+            not isinstance(prompt, str)
+            or not prompt.strip()
+            or len(prompt) > 8192
+            or SECRET_PATTERN.search(prompt)
+        ):
             self.publish(notice="Enter a message without credentials (up to 8192 characters).")
             self._speak_error(spoken, self.view.notice)
             return
-        command = parse(prompt) if self.tools else None
-        if command:
-            await self._action(prompt, command, spoken=spoken)
+        intent = route(prompt, follow=follow, spoken=spoken)
+        if intent.command:
+            if self.tools:
+                await self._action(prompt, intent.command, spoken=spoken)
+            else:
+                self._answer_local(
+                    prompt, "Desktop actions are unavailable in this session.", spoken
+                )
             return
+        reply, memories = await self._local_context(prompt, intent)
+        if reply is not None:
+            if not self._cancel or intent.intent == Intent.MEMORY_SAVE:
+                self._answer_local(prompt, reply, spoken)
+            return
+        if self._cancel:
+            raise asyncio.CancelledError
         key = await self._read(opt) if conn.stored else None
         if key and key in prompt:
             self.publish(notice="Remove the credential before sending.")
@@ -382,17 +461,37 @@ class Assistant:
         start = (history + "\n\n" if history else "") + f"You   {prompt}\n"
         self.publish(transcript=start + "MATRIX   ", answer="", local=opt.local)
 
-        def context_for(options):
-            if previous and previous[0] == self._context_identity(options):
-                return previous[1]
-            return None
+        def request_for(options, credential=None):
+            history, summaries = self.conversation.context(
+                scope_for(options),
+                prompt,
+                follow=intent.intent == Intent.FOLLOW_UP,
+                key=credential,
+            )
+            return Request(
+                options,
+                prompt,
+                history=history,
+                system=system_prompt(
+                    self.owner,
+                    summary=summaries,
+                    memories=tuple(
+                        fact.value
+                        for fact in memories
+                        if not credential or credential not in fact.value
+                    ),
+                    spoken=spoken,
+                    task=f"Current turn intent: {intent.intent.value}.",
+                ),
+            )
 
-        request = Request(opt, prompt, context=context_for(opt))
+        request = request_for(opt, key)
         try:
             if conn.paused:
                 raise Failure(Status.REJECTED)
-            await self._stream(request, key, spoken=spoken)
+            answered = await self._provider_chat(request, key, intent, start, spoken)
         except Failure as failure:
+            self._log(Code.PROVIDER_FAILED)
             status = failure.status
             if status != Status.BLOCKED and (conn.stored or opt.local):
                 await self._record(conn, status)
@@ -408,10 +507,12 @@ class Assistant:
                 transcript=start + why + "\nOllama   ",
             )
             try:
-                await self._stream(
-                    Request(local, prompt, allow_fallback=False, context=context_for(local)),
+                answered = await self._provider_chat(
+                    replace(request_for(local, key), allow_fallback=False),
                     None,
-                    spoken=spoken,
+                    intent,
+                    start,
+                    spoken,
                 )
             except Failure:
                 reason = why + " Local fallback unavailable."
@@ -424,12 +525,101 @@ class Assistant:
                 )
                 self._speak_error(spoken, reason)
             else:
-                self._remember_voice(spoken, local, prompt, None)
-                self.publish(notice=why + " Answered locally by Ollama.")
+                if answered:
+                    self.publish(notice=why + " Answered locally by Ollama.")
+                    await self._remember_conversation(local, prompt)
         else:
-            await self._record(conn, Status.CONNECTED)
-            self._remember_voice(spoken, opt, prompt, key)
-            self.publish(notice="Local Ollama" if opt.local else "")
+            if conn.last != Status.CONNECTED:
+                await self._record(conn, Status.CONNECTED)
+            if answered:
+                self.publish(notice="Local Ollama" if opt.local else "")
+                await self._remember_conversation(opt, prompt)
+
+    async def _provider_chat(self, request, key, intent, start, spoken):
+        if self.tools and intent.intent == Intent.UNKNOWN:
+            selection = await self._stream(
+                replace(request, system=request.system + "\n\n" + SELECT_TOOL, retries=0),
+                key,
+                test=True,
+            )
+            if command := model_command(selection):
+                await self._action(
+                    request.prompt, command, spoken=spoken, proposed=True, start=start + "MATRIX   "
+                )
+                return False
+        await self._stream(request, key, spoken=spoken)
+        return True
+
+    def _answer_local(self, prompt, reply, spoken):
+        self.publish(answer=reply, transcript=self._turn_start(prompt) + reply, local=True)
+        self._speak_action(reply[:600], spoken)
+
+    async def _local_context(self, prompt, intent):
+        if intent.intent == Intent.GREETING:
+            return f"Hey {self.owner.given_name}! I'm here. What can I do for you?", ()
+        if intent.intent == Intent.IDENTITY:
+            if intent.value == "owner":
+                return f"You're {self.owner.full_name}, my owner.", ()
+            return f"I'm M.A.T.R.I.X., {self.owner.full_name}'s personal desktop assistant.", ()
+        try:
+            if intent.intent == Intent.MEMORY_SAVE:
+                fact = draft(intent.value)
+                await asyncio.to_thread(self.memory.save, fact)
+                return f"I’ll remember this under {fact.topic}.", ()
+            if intent.intent == Intent.MEMORY_RETRIEVAL:
+                if not intent.value or intent.value == "applications":
+                    facts = await asyncio.to_thread(
+                        self.memory.recent, applications=bool(intent.value)
+                    )
+                else:
+                    exact = await asyncio.to_thread(self.memory.exact, intent.value)
+                    facts = (
+                        (exact,)
+                        if exact
+                        else await asyncio.to_thread(self.memory.relevant, intent.value)
+                    )
+                text = "\n".join(
+                    f"• {fact.value}"
+                    + (f" ({fact.uses} launches)" if fact.kind == "application" else "")
+                    for fact in facts
+                )
+                return text or "I don't have any saved memories that match.", ()
+            if intent.intent == Intent.KNOWLEDGE_REQUEST and intent.value:
+                fact = await asyncio.to_thread(self.memory.exact, intent.value)
+                if fact and fact.kind != "application":
+                    return f"You told me, “{fact.value}.”", ()
+            return None, await asyncio.to_thread(self.memory.relevant, prompt)
+        except InvalidMemory as exc:
+            return str(exc), ()
+        except STORAGE_ERRORS:
+            self._log(Code.STORAGE_FAILED)
+            if intent.intent in {Intent.MEMORY_SAVE, Intent.MEMORY_RETRIEVAL}:
+                return "I couldn't access local memory. Check the MATRIX profile folder.", ()
+            return None, ()
+
+    async def _remember_conversation(self, options, prompt):
+        if self._cancel:
+            return
+        try:
+            await asyncio.to_thread(
+                self.conversation.append, scope_for(options), prompt, self.view.answer
+            )
+        except STORAGE_ERRORS:
+            self._log(Code.STORAGE_FAILED)
+            self.publish(notice="Reply received. Conversation history could not be saved.")
+        if self.view.memory_enabled and (fact := draft(prompt, automatic=True)):
+            await self._observe(fact)
+
+    async def _observe(self, fact):
+        try:
+            await asyncio.to_thread(self.memory.save, fact)
+        except (*STORAGE_ERRORS, InvalidMemory):
+            self._log(Code.STORAGE_FAILED)
+            self.publish(notice="The optional memory could not be saved.")
+
+    def _turn_start(self, prompt):
+        history = self.view.transcript[-32768:]
+        return (history + "\n\n" if history else "") + f"You   {prompt}\nMATRIX   "
 
     def _speak_action(self, text, spoken):
         if not self.voice or self._cancel:
@@ -440,11 +630,10 @@ class Assistant:
             turn = self.voice.begin()
             self.voice.feed(turn, text, final=True)
 
-    async def _action(self, prompt, command, *, spoken):
+    async def _action(self, prompt, command, *, spoken, proposed=False, start=None):
         self._action_active = True
         plan = None
-        history = self.view.transcript[-32768:]
-        start = (history + "\n\n" if history else "") + f"You   {prompt}\nMATRIX   "
+        start = start if start is not None else self._turn_start(prompt)
         self.publish(
             operation="action", action="Preparing local action…", local=True, transcript=start
         )
@@ -452,7 +641,11 @@ class Assistant:
             if self._cancel:
                 raise asyncio.CancelledError
             async with asyncio.timeout(10):
-                plan = await self.tools.prepare(*command)
+                plan = (
+                    await self.tools.prepare(*command, proposed=True)
+                    if proposed
+                    else (await self.tools.prepare(*command))
+                )
             self.publish(
                 action=plan.summary, action_id=str(plan.id), transcript=start + plan.summary
             )
@@ -461,8 +654,13 @@ class Assistant:
                 request = await self.tools.request_confirmation(plan)
                 self._approval = asyncio.get_running_loop().create_future()
                 self.publish(confirmation=request, notice="Confirm or cancel this action.")
+                spoken_target = (
+                    plan.manifest.description
+                    if plan.manifest.capability == "browser"
+                    else request.summary
+                )
                 self._speak_action(
-                    "Please confirm. " + request.summary + ". " + request.consequence, spoken
+                    "Please confirm. " + spoken_target + ". " + request.consequence, spoken
                 )
                 try:
                     async with asyncio.timeout(max(0, request.expires - self.tools.clock())):
@@ -481,10 +679,11 @@ class Assistant:
                     else:
                         token = request.id
                         self.publish(confirmation=None, notice="Confirmed. Preparing action…")
-                        occupied = getattr(self.voice, "occupied", None)
-                        # Speech completion is observed across the audio worker boundary.
-                        while occupied and occupied() and self.tools.clock() < request.expires:  # noqa: ASYNC110
-                            await asyncio.sleep(0.1)
+                        if plan.manifest.capability != "browser":
+                            occupied = getattr(self.voice, "occupied", None)
+                            # Let the other consequential actions finish speaking their plans.
+                            while occupied and occupied() and self.tools.clock() < request.expires:  # noqa: ASYNC110, E501
+                                await asyncio.sleep(0.1)
                 self.publish(confirmation=None)
                 if self.voice:
                     self.voice.stop()
@@ -525,11 +724,24 @@ class Assistant:
                 self.publish(confirmation=None)
         summary = SECRET_PATTERN.sub("[redacted]", result.summary)
         detail = result.status.value.capitalize() + " · " + summary + "\n" + result.evidence
+        transcript = self.view.transcript + "\n" + detail
+        if result.status == Outcome.SUCCEEDED and command[0] == "conversation.clear":
+            self.conversation.turns.clear()
+            transcript = ""
+        if result.status in {Outcome.FAILED, Outcome.UNVERIFIED}:
+            self._log(Code.ACTION_UNVERIFIED)
         self.publish(
             action_outcome=result.status,
             notice=summary,
             answer=summary,
-            transcript=self.view.transcript + "\n" + detail,
+            transcript=transcript,
             undo_available=self.tools.undo is not None,
         )
         self._speak_action(summary[:600], spoken)
+        if (
+            result.status == Outcome.SUCCEEDED
+            and plan
+            and command[0] == "app.launch"
+            and self.view.memory_enabled
+        ):
+            await self._observe(Fact(plan.target.name, plan.target.name, "application", "observed"))

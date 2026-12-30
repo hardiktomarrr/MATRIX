@@ -43,7 +43,7 @@ def live_ui(qtbot, tmp_path):
 
     runner.assistant.vault = vault
     manager = ModeManager(session, worker, bridge, runner.assistant)
-    manager.start(Appearance(), {}, True)
+    manager.start(Appearance(), True)
     for widget in (manager.orb, manager.full, manager.settings, manager.health):
         qtbot.addWidget(widget)
     snapshots = []
@@ -132,22 +132,24 @@ def test_real_orchestrator_mock_wire(live_ui, qtbot, tmp_path):
     assert m.ai.busy and m.session.interaction.cloud
     assert m.orb.core.state == State.EXECUTING
     m.switch()
-    assert m.full.canvas.console.isVisible()
-    assert m.full.canvas.core.state == State.EXECUTING
-    assert "first " in m.full.canvas.console.toPlainText()
+    assert m.full.console.isVisible()
+    assert m.full.core.state == State.EXECUTING
+    assert "first " in m.full.console.toPlainText()
     release.set()
     qtbot.waitUntil(lambda: not m.ai.busy)
     assert m.ai.answer == "first <b>last</b>"
-    assert m.full.canvas.core.state == State.IDLE
-    assert m.orb.console.toPlainText() == m.full.canvas.console.toPlainText()
+    assert m.full.core.state == State.IDLE
+    m.switch()
+    assert m.orb.console.toPlainText() == m.full.console.toPlainText()
+    m.switch()
     assert not m.session.interaction.cloud
     for prompt in ("second", "third"):
-        m.full.canvas.composer.input.setText(prompt)
-        m.full.canvas.composer.send.click()
+        m.full.composer.input.setText(prompt)
+        m.full.composer.send.click()
         qtbot.waitUntil(lambda prompt=prompt: prompt in m.ai.transcript and not m.ai.busy)
         assert m.ai.status == Status.REJECTED
-        assert m.full.canvas.core.state == State.ERROR
-        assert m.full.canvas.provider.text() == "Key rejected"
+        assert m.full.core.state == State.ERROR
+        assert m.full.provider.text() == "Key rejected"
     assert len(calls) == 3
     assert b"a question" not in calls[2]
     m.open_settings("AI Provider")
@@ -178,13 +180,13 @@ def test_confirmations_and_results_follow_both_views(live_ui, qtbot, tmp_path):
     assert m.orb.confirmation.isVisible()
     assert "all contents" in m.orb.confirmation.plan.toPlainText()
     m.switch()
-    assert m.full.canvas.confirmation.isVisible()
-    m.full.canvas.confirmation.cancel.click()
+    assert m.full.confirmation.isVisible()
+    m.full.confirmation.cancel.click()
     qtbot.waitUntil(lambda: not m.ai.busy)
     assert target.exists() and m.ai.action_outcome == Outcome.CANCELLED
-    assert not m.full.canvas.confirmation.isVisible()
-    m.full.canvas.composer.input.setText("Delete my Downloads folder.")
-    m.full.canvas.composer.send.click()
+    assert not m.full.confirmation.isVisible()
+    m.full.composer.input.setText("Delete my Downloads folder.")
+    m.full.composer.send.click()
     qtbot.waitUntil(lambda: m.ai.confirmation is not None)
     m.switch()
     assert m.orb.confirmation.isVisible() and target.exists()
@@ -196,3 +198,61 @@ def test_confirmations_and_results_follow_both_views(live_ui, qtbot, tmp_path):
     assert m.assistant.submit("chat", prompt="Undo last deletion")
     qtbot.waitUntil(lambda: not m.ai.busy and target.exists())
     assert not m.ai.undo_available and m.ai.action_outcome == Outcome.SUCCEEDED
+
+
+@pytest.mark.parametrize("edit_in_orb", [False, True])
+def test_youtube_voice_command_can_be_corrected_before_browser_handoff(live_ui, qtbot, edit_in_orb):
+    from matrix.tools.contracts import Outcome
+
+    m, _, _, _ = live_ui
+    launches = []
+
+    async def open_url(*args):
+        launches.append(args)
+
+    def unexpected_model_request(_):
+        pytest.fail("A direct spoken YouTube command should stay local until browser confirmation")
+
+    m.assistant.registry = Registry(httpx.MockTransport(unexpected_model_request))
+    m.assistant.tools.desktop.run = open_url
+    m.settings.reject()
+    m.switch()
+
+    m.full.composer.input.setText("Open YouTube.")
+    m.full.composer.send.click()
+    qtbot.waitUntil(lambda: m.full.confirmation.isVisible())
+    assert not launches
+    m.full.confirmation.confirm.click()
+    qtbot.waitUntil(lambda: not m.ai.busy)
+    assert launches == [("gio", "open", "https://www.youtube.com/")]
+
+    spoken = "A matrix open YouTube and play optic monkeys."
+    assert m.assistant.submit("chat", prompt=spoken, spoken=True, follow=True)
+    qtbot.waitUntil(lambda: m.full.confirmation.isVisible())
+    assert spoken in m.ai.transcript
+    assert "optic monkeys" in m.full.confirmation.plan.toPlainText()
+    assert len(launches) == 1
+
+    if edit_in_orb:
+        m.switch()
+    surface = m.orb if edit_in_orb else m.full
+    assert surface.confirmation.isVisible()
+    surface.confirmation.edit.click()
+    qtbot.waitUntil(lambda: not m.ai.busy and not surface.confirmation.isVisible())
+    assert surface.composer.input.selectedText() == "optic monkeys"
+    assert len(launches) == 1
+    qtbot.keyClicks(surface.composer.input, "Arctic Monkeys")
+    qtbot.keyClick(surface.composer.input, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: surface.confirmation.isVisible())
+    assert "Arctic Monkeys" in surface.confirmation.plan.toPlainText()
+    if edit_in_orb:
+        m.switch()
+    m.full.confirmation.confirm.click()
+    qtbot.waitUntil(lambda: not m.ai.busy)
+    assert launches[-1] == (
+        "gio",
+        "open",
+        "https://www.youtube.com/results?search_query=Arctic+Monkeys",
+    )
+    assert m.ai.action_outcome == Outcome.UNVERIFIED
+    assert "Choose a result to play" in m.full.console.toPlainText()
