@@ -32,6 +32,7 @@ from matrix.tools.desktop import (
     verified,
 )
 from matrix.tools.files import Files
+from matrix.tools.travel import REDBUS_HOME, bus_trip
 
 LINUX = ("X11", "Wayland", "Unknown")
 X11 = ("X11",)
@@ -167,6 +168,27 @@ def registry():
             Impact.SENSITIVE,
             "browser_open",
             params=(Parameter("query", maximum=300),),
+            verification="Browser handoff; page loading unverified",
+        ),
+        manifest(
+            "browser.redbus",
+            "Open redBus",
+            "browser",
+            Impact.SENSITIVE,
+            "browser_open",
+            verification="Browser handoff; page loading unverified",
+        ),
+        manifest(
+            "browser.bus_search",
+            "Find buses on redBus",
+            "browser",
+            Impact.SENSITIVE,
+            "browser_open",
+            params=(
+                Parameter("origin", maximum=60),
+                Parameter("destination", maximum=80),
+                Parameter("when", maximum=40),
+            ),
             verification="Browser handoff; page loading unverified",
         ),
         manifest(
@@ -391,6 +413,12 @@ class Runtime:
                 raise ToolError("There is no verified deletion to undo in this session.")
             target = self.undo
             summary += f" — {target.original.path}"
+        elif name == "browser.bus_search":
+            target = bus_trip(**values)
+            summary += f" — {target.label}"
+        elif name == "browser.redbus":
+            target = REDBUS_HOME
+            summary += f" — {target}"
         elif tool.capability == "browser":
             target = browser_target(action, values)
             if action == "youtube_search":
@@ -441,15 +469,22 @@ class Runtime:
             "browser.search": "The default browser will send the search terms to Google.",
             "browser.youtube": "Your default browser will contact YouTube.",
             "browser.youtube_search": "Your default browser will send the search terms to YouTube.",
+            "browser.redbus": "Your default browser will contact redBus.",
             "history.clear": "The stored action history will be cleared.",
             "memory.forget": "This saved memory will be deleted.",
             "conversation.clear": "The current transcript and saved conversation will be cleared.",
         }.get(plan.manifest.name, "Review the selected target before allowing this action.")
-        search_query = (
-            dict(plan.parameters)["query"] if plan.manifest.name == "browser.youtube_search" else ""
-        )
+        edit = ("", "")
+        if plan.manifest.name == "browser.youtube_search":
+            edit = ("Search YouTube for ", dict(plan.parameters)["query"])
+        elif plan.manifest.name == "browser.bus_search":
+            edit = ("Find buses from ", plan.target.request)
+            consequence = "Your default browser will open the redBus page for this route. "
+            if plan.target.day:
+                consequence += f"Choose {plan.target.day} on that page. "
+            consequence += "MATRIX does not read fares, book or pay."
         token = Confirmation(
-            uuid4(), plan.summary, consequence, self.clock() + CONFIRM_SECONDS, search_query
+            uuid4(), plan.summary, consequence, self.clock() + CONFIRM_SECONDS, *edit
         )
         self.pending = Pending(token, plan.id, self.session.id)
         await self._record(
@@ -611,7 +646,17 @@ class Runtime:
         if handler == "file_restore":
             return await self._atomic_file(self.files.restore, target)
         if handler == "browser_open":
-            await self.desktop.run("gio", "open", target)
+            url = target.url if action == "bus_search" else target
+            await self.desktop.run("gio", "open", url)
+            if action == "bus_search":
+                summary = "Sent the redBus route to your browser."
+                if target.day:
+                    summary += f" Choose {target.day} on the page."
+                return Result(
+                    Outcome.UNVERIFIED,
+                    summary,
+                    "Browser handoff accepted. Page loading unverified.",
+                )
             if action in ("youtube", "youtube_search"):
                 summary = "Sent YouTube to your browser."
                 if action == "youtube_search":

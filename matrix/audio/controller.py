@@ -12,7 +12,7 @@ from matrix.config import read_config, write_config
 
 PREVIEW = "Good evening. This is Matrix, speaking locally. No clouds on the horizon."
 MAX_PENDING = 96
-IDLE_SECONDS = 120
+IDLE_SECONDS = 900
 
 
 @dataclass(eq=False, slots=True)

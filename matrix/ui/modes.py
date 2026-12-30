@@ -117,16 +117,15 @@ class ModeManager(QObject):
 
     def edit_confirmation(self, token):
         request = self.ai.confirmation
-        if not request or request.id != token or not request.search_query:
+        if not request or request.id != token or not request.edit_text:
             return
         if self.full.isVisible():
             composer = self.full.composer
         else:
             self.orb.confirmation_expanded = False
             composer = self.orb.composer
-        prefix = "Search YouTube for "
-        composer.input.setText(prefix + request.search_query)
-        composer.input.setSelection(len(prefix), len(request.search_query))
+        composer.input.setText(request.edit_prefix + request.edit_text)
+        composer.input.setSelection(len(request.edit_prefix), len(request.edit_text))
         self.assistant.resolve_confirmation(token, False)
 
     def mic_update(self, event):

@@ -85,7 +85,7 @@ class ConfirmationCard(QWidget):
             )
             self.confirm.setEnabled(True)
             self.cancel.setEnabled(True)
-            self.edit.setVisible(bool(request.search_query))
+            self.edit.setVisible(bool(request.edit_text))
             self.edit.setEnabled(True)
             self.cancel.setFocus()
 

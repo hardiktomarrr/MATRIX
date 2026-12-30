@@ -57,8 +57,10 @@ a local tool result, avoid promising to perform the operation. Give the exact us
 command when you know it. Keep credentials private."""
 
 
-def system_prompt(owner=DEFAULT_OWNER, *, summary=(), memories=(), task="", spoken=False):
+def system_prompt(owner=DEFAULT_OWNER, *, summary=(), memories=(), task="", spoken=False, style=""):
     sections = [INSTRUCTIONS.format(owner=owner)]
+    if style:
+        sections.append(style)
     if spoken:
         sections.append("This reply will be spoken. Use natural sentences and minimal formatting.")
     if summary or memories:

@@ -81,6 +81,15 @@ context. Local Ollama supports fully local
 reasoning if a compatible model is installed. See [Local speech](docs/local-voice.md)
 for microphone modes, device troubleshooting and privacy details.
 
+## Personality
+
+MATRIX starts with a little wit. Change it by saying or typing “Be funnier”,
+“Less jokes”, “Be serious”, “That was funny”, “Add to your personality that you call
+me boss”, “What is your personality” or “Reset your personality”. It changes only
+when you ask. It is stored in `primary-personality.json` in the profile folder and is
+sent with chat requests to your AI provider. It does not change MATRIX's fixed replies,
+such as confirmations and errors.
+
 ## Desktop actions (Phase 2)
 
 Say or type one of these requests in either interface. Supported commands are
@@ -94,7 +103,12 @@ handled locally and work without an AI provider.
 | Media and audio | Pause media; Resume media; Next track; Previous track; Set volume to 40%; Mute volume; Unmute volume |
 | System | System information; Set brightness to 60%; Lock screen |
 | Browser | Open YouTube; Search YouTube for Java tutorials; Open https://example.org |
+| Bus search | Find buses from Delhi to Jaipur on 5 January; Show buses from Pune to Mumbai tomorrow; Open redBus |
 | Action history | Action history; Clear action history |
+
+Bus search opens the redBus route page after you confirm it. It does not pass the
+date to redBus, so choose the date on the page. MATRIX does not read fares, book
+tickets or pay.
 
 Use **List apps** for exact installed system desktop IDs. If several windows
 match a name, use the ID shown by **List windows**. Application shortcuts and

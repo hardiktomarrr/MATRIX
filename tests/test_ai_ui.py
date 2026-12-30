@@ -256,3 +256,35 @@ def test_youtube_voice_command_can_be_corrected_before_browser_handoff(live_ui, 
     )
     assert m.ai.action_outcome == Outcome.UNVERIFIED
     assert "Choose a result to play" in m.full.console.toPlainText()
+
+
+def test_bus_search_by_voice_can_be_corrected_before_browser_handoff(live_ui, qtbot):
+    m, _, _, _ = live_ui
+    launches = []
+
+    async def open_url(*args):
+        launches.append(args)
+
+    def unexpected_model_request(_):
+        pytest.fail("A bus search should stay local")
+
+    m.assistant.registry = Registry(httpx.MockTransport(unexpected_model_request))
+    m.assistant.tools.desktop.run = open_url
+    m.settings.reject()
+    m.switch()
+
+    spoken = "Hey matrix, find buses from delhi to jaipur tomorrow."
+    assert m.assistant.submit("chat", prompt=spoken, spoken=True)
+    qtbot.waitUntil(lambda: m.full.confirmation.isVisible())
+    assert "Delhi to Jaipur" in m.full.confirmation.plan.toPlainText()
+    assert not launches
+    m.full.confirmation.edit.click()
+    qtbot.waitUntil(lambda: not m.ai.busy and not m.full.confirmation.isVisible())
+    assert m.full.composer.input.selectedText().startswith("Delhi to Jaipur on ")
+    qtbot.keyClicks(m.full.composer.input, "Delhi to Agra")
+    qtbot.keyClick(m.full.composer.input, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: m.full.confirmation.isVisible())
+    assert not launches
+    m.full.confirmation.confirm.click()
+    qtbot.waitUntil(lambda: not m.ai.busy)
+    assert launches == [("gio", "open", "https://www.redbus.com/bus-ticket/delhi-to-agra")]

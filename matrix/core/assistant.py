@@ -7,10 +7,12 @@ from threading import Lock
 from time import monotonic, time
 
 from matrix.config import load_preferences, save_preferences
+from matrix.core import personality
 from matrix.core.conversation import STORAGE_ERRORS, Conversation, scope_for
 from matrix.core.events import AssistantChanged, EventBus
 from matrix.core.identity import DEFAULT_OWNER, Owner, system_prompt
 from matrix.core.intent import SELECT_TOOL, Intent, model_command, route
+from matrix.core.personality import Personality
 from matrix.memory.store import Fact, InvalidMemory, Memory, draft
 from matrix.providers.base import SECRET_PATTERN, Failure, Provider, Request, Status
 from matrix.providers.profile import Connection, Profile
@@ -47,6 +49,9 @@ class Assistant:
         self.bus = bus
         self.path = path
         self.owner = DEFAULT_OWNER
+        self.personality = Personality()
+        self.personality_path = path.with_name("primary-personality.json")
+        self._last_reply = ""
         self.preferences_path = path.with_name("primary.json")
         self.conversation = Conversation(path.with_name("primary-conversation.sqlite3"))
         self.memory = Memory(path.with_name("primary-memory.sqlite3"))
@@ -85,6 +90,12 @@ class Assistant:
         except (ValueError, OSError):
             self.view = replace(
                 self.view, notice="Invalid primary-owner.json. Using bundled owner."
+            )
+        try:
+            self.personality = Personality.load(self.personality_path)  # one small file
+        except (ValueError, TypeError, OSError):
+            self.view = replace(
+                self.view, notice="Invalid primary-personality.json. Using the default tone."
             )
         try:
             profile = await asyncio.to_thread(Profile.load, self.path)
@@ -127,6 +138,7 @@ class Assistant:
                     local_action = (self.tools and intent.command) or intent.intent in {
                         Intent.GREETING,
                         Intent.IDENTITY,
+                        Intent.PERSONALITY,
                         Intent.MEMORY_SAVE,
                         Intent.MEMORY_RETRIEVAL,
                     }
@@ -426,6 +438,7 @@ class Assistant:
         profile = self.view.profile
         conn = profile.get()
         opt = conn.options
+        self._last_reply = self.view.answer
         self.publish(answer="", local=opt.local)
         if (
             not isinstance(prompt, str)
@@ -481,6 +494,7 @@ class Assistant:
                         if not credential or credential not in fact.value
                     ),
                     spoken=spoken,
+                    style=self.personality.style,
                     task=f"Current turn intent: {intent.intent.value}.",
                 ),
             )
@@ -561,6 +575,8 @@ class Assistant:
             if intent.value == "owner":
                 return f"You're {self.owner.full_name}, my owner.", ()
             return f"I'm M.A.T.R.I.X., {self.owner.full_name}'s personal desktop assistant.", ()
+        if intent.intent == Intent.PERSONALITY:
+            return await self._adjust_personality(intent.value), ()
         try:
             if intent.intent == Intent.MEMORY_SAVE:
                 fact = draft(intent.value)
@@ -596,6 +612,19 @@ class Assistant:
             if intent.intent in {Intent.MEMORY_SAVE, Intent.MEMORY_RETRIEVAL}:
                 return "I couldn't access local memory. Check the MATRIX profile folder.", ()
             return None, ()
+
+    async def _adjust_personality(self, text):
+        updated, reply = personality.apply(
+            self.personality, *personality.command(text), self._last_reply
+        )
+        if updated != self.personality:
+            try:
+                await asyncio.to_thread(updated.save, self.personality_path)
+            except OSError:
+                self._log(Code.STORAGE_FAILED)
+                return "I couldn't save that change. Check the MATRIX profile folder."
+            self.personality = updated
+        return reply
 
     async def _remember_conversation(self, options, prompt):
         if self._cancel:
@@ -656,7 +685,9 @@ class Assistant:
                 self.publish(confirmation=request, notice="Confirm or cancel this action.")
                 spoken_target = (
                     plan.manifest.description
+                    # Read a bus route aloud so that a misheard city or date is noticed.
                     if plan.manifest.capability == "browser"
+                    and plan.manifest.name != "browser.bus_search"
                     else request.summary
                 )
                 self._speak_action(

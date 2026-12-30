@@ -61,8 +61,8 @@ class LocalEngine:
                 vits=so.OfflineTtsVitsModelConfig(
                     **files,
                     model=required(folder / "en_GB-northern_english_male-medium.onnx"),
-                    noise_scale=0.5,
-                    noise_scale_w=0.333,
+                    noise_scale=0.667,
+                    noise_scale_w=0.8,
                 )
             )
         else:

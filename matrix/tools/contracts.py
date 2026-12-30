@@ -108,7 +108,9 @@ class Confirmation:
     summary: str
     consequence: str
     expires: float
-    search_query: str = field(default="", repr=False)
+    # "Edit search" puts edit_prefix + edit_text in the composer and selects edit_text.
+    edit_prefix: str = field(default="", repr=False)
+    edit_text: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True, slots=True)

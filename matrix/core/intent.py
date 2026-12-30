@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from matrix.core import personality
 from matrix.core.conversation import FOLLOW_UP
 from matrix.memory.topics import terms
 from matrix.tools.contracts import ToolError
@@ -15,6 +16,7 @@ from matrix.tools.runtime import MANIFESTS, MODEL_TOOLS
 class Intent(StrEnum):
     GREETING = "greeting"
     IDENTITY = "identity"
+    PERSONALITY = "personality"
     GENERAL_CONVERSATION = "general_conversation"
     QUESTION = "question"
     KNOWLEDGE_REQUEST = "knowledge_request"
@@ -85,6 +87,8 @@ def route(prompt, *, follow=False, spoken=False):
         prompt = SPOKEN_ADDRESS.sub("", prompt.lstrip(), count=1)
         text = prompt.rstrip(".!?").strip()
     lower = text.casefold()
+    if personality.command(text):
+        return Route(Intent.PERSONALITY, text)
     if lower in {"who am i", "what is my name", "who is your owner", "who do you belong to"}:
         return Route(Intent.IDENTITY, "owner")
     if lower in {"who are you", "what are you", "what is your name", "introduce yourself"}:
@@ -114,6 +118,7 @@ def route(prompt, *, follow=False, spoken=False):
             "app.launch": Intent.APPLICATION_LAUNCH,
             "browser.search": Intent.WEB_SEARCH,
             "browser.youtube_search": Intent.WEB_SEARCH,
+            "browser.bus_search": Intent.WEB_SEARCH,
         }.get(tool, Intent.FILE_OPERATION if tool.startswith("file.") else Intent.DESKTOP_COMMAND)
         return Route(intent, command=command)
     if FOLLOW_UP.match(text):

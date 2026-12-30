@@ -2,6 +2,8 @@
 
 import re
 
+from matrix.tools.travel import REDBUS_OPEN, parse_bus
+
 YOUTUBE = r"you\s*tube(?:\.com| dot com)?"
 YOUTUBE_OPEN = rf"(?:open|visit|launch|start|go to|pull up|bring up) (?:www\.)?{YOUTUBE}"
 YOUTUBE_QUERY = re.compile(
@@ -34,6 +36,10 @@ def parse(prompt: str):
         if query.casefold() in {"a song", "some music", "something"}:
             return "browser.youtube", {}
         return "browser.youtube_search", {"query": query}
+    if REDBUS_OPEN.fullmatch(text):
+        return "browser.redbus", {}
+    if trip := parse_bus(text):
+        return "browser.bus_search", trip
     exact = {
         "list windows": ("window.list", {}),
         "list open windows": ("window.list", {}),
